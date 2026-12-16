@@ -17,11 +17,12 @@ export async function POST(request: Request) {
 
     const admin = createServiceRoleClient();
 
-    // Permitir inicio por username o por correo registrado
+    // Permitir inicio por username o por correo registrado usando filtros parametrizados
+    const columnaBusqueda = identificador.includes('@') ? 'email' : 'username';
     const { data: usuario, error: findErr } = await admin
       .from('usuario')
       .select('id, username, rol, bombero_id, activo, email, auth_user_id, bombero:bombero_id(estado)')
-      .or(`username.ilike.${identificador},email.ilike.${identificador}`)
+      .ilike(columnaBusqueda, identificador)
       .maybeSingle();
 
     if (findErr || !usuario || !usuario.activo || !usuario.auth_user_id) {
