@@ -48,7 +48,8 @@ export function primerDiaMesManagua(): string {
 
 /** Suma días a una fecha YYYY-MM-DD sin problemas de zona horaria */
 export function sumarDias(isoDate: string, dias: number): string {
-  const [y, m, d] = isoDate.split('-').map(Number);
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
   const dt = new Date(Date.UTC(y, m - 1, d + dias));
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
@@ -126,8 +127,11 @@ export function fechaCompletaManagua(): string {
 
 /** Formatea día corto para gráfico semanal ("lun 14") */
 export function diaCorto(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  if (Number.isNaN(dt.getTime())) return isoDate;
   return new Intl.DateTimeFormat(LOCALE, {
     timeZone: TIMEZONE,
     weekday: 'short',
