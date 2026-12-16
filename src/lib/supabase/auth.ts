@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import type { Rol, SesionActiva } from '@/lib/domain/types';
 import { HttpError } from './errors';
-import { createServerSupabaseClient, createServiceRoleClient } from './server';
+import { createServerSupabaseClient } from './server';
 
 /** Genera el correo interno determinístico para cuentas creadas por username en Supabase Auth */
 export function emailInternoParaUsuario(username: string): string {
@@ -29,19 +29,14 @@ export const obtenerSesionActiva = cache(async (): Promise<SesionActiva | null> 
 
     if (authError || !user) return null;
 
-    const admin = createServiceRoleClient();
-    const { data: perfil, error } = await admin
+    // Consulta con el cliente autenticado (RLS ya valida usuario.activo y bombero <> DE_BAJA)
+    const { data: perfil, error } = await supabase
       .from('usuario')
-      .select('id, username, rol, bombero_id, activo, email, auth_user_id, bombero:bombero_id(estado)')
+      .select('id, username, rol, bombero_id, activo, email, auth_user_id')
       .eq('auth_user_id', user.id)
       .maybeSingle();
 
     if (error || !perfil || !perfil.activo) return null;
-
-    const bomberoRel = Array.isArray(perfil.bombero) ? perfil.bombero[0] : perfil.bombero;
-    if (bomberoRel && bomberoRel.estado === 'DE_BAJA') {
-      return null;
-    }
 
     return {
       id: perfil.id,
