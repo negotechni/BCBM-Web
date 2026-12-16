@@ -1,0 +1,205 @@
+@import "tailwindcss";
+
+:root {
+  --bcbm-crimson-dark: #59161c;
+  --bcbm-crimson: #651a21;
+  --bcbm-crimson-brand: #751b24;
+  --bcbm-crimson-banner: #7b2028;
+  --bcbm-crimson-hover: #7a2b32;
+  --bcbm-crimson-active: #8e333b;
+  --bcbm-red: #b8242c;
+  --bcbm-red-hover: #9d1b23;
+  --bcbm-red-pressed: #7f1820;
+  --bcbm-gold: #e3b447;
+  --bcbm-gold-light: #edc773;
+  --bcbm-canvas: #f3f5f7;
+  --bcbm-surface: #ffffff;
+  --bcbm-surface-subtle: #f5f7f9;
+  --bcbm-border: #e0e5e9;
+  --bcbm-border-strong: #d8dfe5;
+  --bcbm-ink: #20282f;
+  --bcbm-ink-secondary: #34414c;
+  --bcbm-muted: #697580;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bcbm-canvas);
+    color: var(--bcbm-ink);
+    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--bcbm-red);
+    outline-offset: 2px;
+  }
+}
+
+.bcbm-card {
+  background: var(--bcbm-surface);
+  border: 1px solid var(--bcbm-border);
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.bcbm-input {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--bcbm-border-strong);
+  border-radius: 0.375rem;
+  padding: 0.525rem 0.7rem;
+  font-size: 0.875rem;
+  color: var(--bcbm-ink);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.bcbm-input:focus {
+  outline: none;
+  border-color: var(--bcbm-red);
+  box-shadow: 0 0 0 3px rgba(184, 36, 44, 0.14);
+}
+
+.bcbm-input:disabled {
+  background: #f5f7f9;
+  color: #697580;
+  cursor: not-allowed;
+}
+
+.bcbm-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #42505b;
+  margin-bottom: 0.25rem;
+}
+
+.bcbm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.425rem;
+  padding: 0.52rem 0.95rem;
+  font-size: 0.825rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  white-space: nowrap;
+}
+
+.bcbm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bcbm-btn-primary {
+  background: var(--bcbm-red);
+  color: #ffffff;
+  border: 1px solid var(--bcbm-red);
+}
+
+.bcbm-btn-primary:hover:not(:disabled) {
+  background: var(--bcbm-red-hover);
+  border-color: var(--bcbm-red-hover);
+}
+
+.bcbm-btn-secondary {
+  background: #ffffff;
+  color: #35434e;
+  border: 1px solid var(--bcbm-border-strong);
+}
+
+.bcbm-btn-secondary:hover:not(:disabled) {
+  background: #edf1f4;
+}
+
+.bcbm-btn-danger {
+  background: #fff7f7;
+  color: #ab252d;
+  border: 1px solid #ebc8cc;
+}
+
+.bcbm-btn-danger:hover:not(:disabled) {
+  background: #fce8e9;
+}
+
+.bcbm-btn-ghost {
+  background: transparent;
+  color: #af2029;
+  border: 1px solid transparent;
+  padding: 0.35rem 0.55rem;
+}
+
+.bcbm-btn-ghost:hover:not(:disabled) {
+  background: #f9e9ea;
+}
+
+.bcbm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.825rem;
+}
+
+.bcbm-table thead th {
+  background: #f5f7f9;
+  color: #5a6a77;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid #e2e7eb;
+  white-space: nowrap;
+}
+
+.bcbm-table tbody td {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid #edf0f3;
+  color: #34414c;
+  vertical-align: middle;
+}
+
+.bcbm-table tbody tr {
+  background: #ffffff;
+  transition: background-color 100ms ease;
+}
+
+.bcbm-table tbody tr:nth-child(even) {
+  background: #fcfdfe;
+}
+
+.bcbm-table tbody tr:hover {
+  background: #f5f7fa;
+}
+
+.bcbm-table tbody tr.bcbm-row-selected {
+  background: #f9e9eb;
+}
+
+.bcbm-table tbody tr.bcbm-row-selected td {
+  color: #642128;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .bcbm-card {
+    box-shadow: none !important;
+    border-color: #d1d5db !important;
+  }
+}
