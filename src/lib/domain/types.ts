@@ -1,0 +1,317 @@
+export type Rol = 'ADMIN' | 'DESPACHADOR' | 'BOMBERO';
+
+export type EstadoBombero = 'DISPONIBLE' | 'EN_EMERGENCIA' | 'EN_SERVICIO' | 'DE_BAJA';
+export type EstadoUnidad = 'DISPONIBLE' | 'EN_EMERGENCIA' | 'EN_SERVICIO' | 'MANTENIMIENTO';
+export type EstadoEquipo = 'OPERATIVO' | 'EN_REPARACION' | 'BAJA';
+
+/** Valores almacenados en PostgreSQL (REPORTADA = Pendiente, EN_CURSO = En proceso, CERRADA = Cerrada) */
+export type EstadoEmergenciaDb = 'REPORTADA' | 'EN_CURSO' | 'CERRADA';
+export type PrioridadEmergencia = 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+export type ResultadoEmergencia = 'ATENDIDA' | 'FALSA_ALARMA' | 'NO_ATENDIDA';
+
+export type GrupoCatalogo =
+  | 'RANGO'
+  | 'COMPANIA'
+  | 'CATEGORIA_EQUIPO'
+  | 'TIPO_UNIDAD'
+  | 'DEPARTAMENTO'
+  | 'TIPO_SERVICIO';
+
+export interface SesionActiva {
+  id: number;
+  authUserId: string;
+  username: string;
+  rol: Rol;
+  bomberoId: number | null;
+  activo: boolean;
+  email: string | null;
+}
+
+export interface BomberoRow {
+  id: number;
+  nombre: string;
+  apellido: string;
+  cedula: string;
+  rango: string;
+  telefono: string | null;
+  fecha_ingreso: string;
+  estado: EstadoBombero;
+  compania: string | null;
+  escuadra: 'A' | 'B' | null;
+  operador_todas: boolean;
+  unidades_autorizadas?: number[];
+}
+
+export interface UsuarioRow {
+  id: number;
+  username: string;
+  rol: Rol;
+  bombero_id: number | null;
+  activo: boolean;
+  email: string | null;
+  auth_user_id: string | null;
+  bombero?: { id: number; nombre: string; apellido: string; estado: EstadoBombero } | null;
+}
+
+export interface TipoEmergenciaRow {
+  id: number;
+  version: number;
+  nombre: string;
+}
+
+export interface EmergenciaRow {
+  id: number;
+  version: number;
+  tipo_id: number | null;
+  tipo_nombre: string | null;
+  direccion: string | null;
+  descripcion: string | null;
+  prioridad: PrioridadEmergencia | null;
+  estado: EstadoEmergenciaDb;
+  fecha_hora: string;
+  fecha_cierre: string | null;
+  registrado_por: number;
+  registrado_por_username: string | null;
+  numero_acta: string | null;
+  escuadra: string | null;
+  solicitante: string | null;
+  telefono: string | null;
+  descripcion_final: string | null;
+  resultado: ResultadoEmergencia | null;
+  latitud: number | null;
+  longitud: number | null;
+  salidas?: SalidaView[];
+  asignaciones_legadas?: AsignacionLegadaRow[];
+}
+
+export interface AsignacionLegadaRow {
+  id: number;
+  unidad_codigo: string;
+  bombero_nombre: string;
+  bombero_apellido: string;
+  fecha_asignacion: string;
+}
+
+export interface PersonaRef {
+  id: number;
+  nombre: string;
+}
+
+export interface SalidaView {
+  id: number;
+  emergencia_id: number | null;
+  otro_servicio_id: number | null;
+  unidad_id: number;
+  unidad_codigo: string;
+  operador: PersonaRef;
+  jefe: PersonaRef | null;
+  participantes: PersonaRef[];
+  registrado_por: number;
+  salida: string;
+  llegada: string | null;
+  retorno: string | null;
+  escuadra_departamento: string | null;
+  tipo_servicio: string | null;
+  detalle: string | null;
+  numero_acta: string | null;
+}
+
+export interface UnidadRow {
+  id: number;
+  codigo: string;
+  tipo: string;
+  estado: EstadoUnidad;
+}
+
+export interface EquipoRow {
+  id: number;
+  nombre: string;
+  categoria: string;
+  cantidad: number;
+  estado: EstadoEquipo;
+  ultimo_mantenimiento: string | null;
+  asignado: number;
+  disponible: number;
+  unidades_asignadas: string;
+}
+
+export interface DotacionRow {
+  id: number;
+  equipo_id: number;
+  unidad_id: number;
+  cantidad: number;
+  equipo_nombre: string;
+  equipo_categoria: string;
+  equipo_estado: EstadoEquipo;
+  unidad_codigo: string;
+}
+
+export interface MantenimientoRow {
+  id: number;
+  equipo_id: number;
+  equipo_nombre?: string;
+  fecha: string;
+  descripcion: string;
+  proxima_fecha: string | null;
+  registrado_por: number;
+  registrado_por_username: string;
+}
+
+export interface OpcionCatalogoRow {
+  id: number;
+  version: number;
+  grupo: GrupoCatalogo;
+  nombre: string;
+  activo: boolean;
+}
+
+export interface DespachoCatalogos {
+  unidades: UnidadRow[];
+  personal: PersonaRef[];
+  emergencias: { id: number; numero_acta: string | null; direccion: string | null; estado: EstadoEmergenciaDb }[];
+  operadorTodasIds: number[];
+  operadorUnidades: Record<number, number[]>;
+  departamentos: string[];
+  tiposServicio: string[];
+}
+
+export interface ReporteCabinaFila {
+  seccion: 'Unidades' | 'Emergencias' | 'Personal' | string;
+  grupo: string;
+  tipo: string;
+  cantidad: number;
+  total: number;
+  porcentaje: number;
+}
+
+export interface ReporteEmergenciaActa {
+  id: number;
+  numero: string | null;
+  apertura: string;
+  tipo: string;
+  prioridad: PrioridadEmergencia | null;
+  estado: EstadoEmergenciaDb;
+  direccion: string | null;
+  resultado: ResultadoEmergencia | null;
+  cierre: string | null;
+}
+
+export interface ReporteConteo {
+  categoria: string;
+  actas: number;
+  abiertas: number;
+  cerradas: number;
+  porcentaje: number;
+}
+
+export interface ReporteEmergenciasDatos {
+  desde: string;
+  hasta: string;
+  tipoFiltro: string;
+  prioridadFiltro: string;
+  estadoFiltro: string;
+  generado: string;
+  abiertasAnteriores: number;
+  actas: ReporteEmergenciaActa[];
+  total: number;
+  abiertas: number;
+  cerradas: number;
+  porTipo: ReporteConteo[];
+  porPrioridad: ReporteConteo[];
+  porEstado: ReporteConteo[];
+  porResultado: ReporteConteo[];
+  masFrecuentes: ReporteConteo[];
+  resumen: string;
+  frecuencia: string;
+  pendientesTexto: string;
+}
+
+export interface ReporteEquiposDatos {
+  generado: string;
+  hoy: string;
+  desde: string;
+  hasta: string;
+  inventario: {
+    id: number;
+    equipo: string;
+    categoria: string;
+    estado: string;
+    total: number;
+    asignado: number;
+    disponible: number;
+  }[];
+  dotacion: {
+    equipo: string;
+    unidad: string;
+    cantidad: number;
+  }[];
+  pendientes: {
+    equipo: string;
+    fecha: string;
+    proxima: string;
+    descripcion: string;
+    responsable: string;
+    situacion: 'Vencido' | 'Programado';
+  }[];
+  historial: {
+    equipo: string;
+    fecha: string;
+    proxima: string | null;
+    descripcion: string;
+    responsable: string;
+  }[];
+  totalPiezas: number;
+  asignadoPiezas: number;
+  disponiblePiezas: number;
+  reparacionPiezas: number;
+  bajaPiezas: number;
+  vencidosCount: number;
+  resumen: string;
+  planTexto: string;
+}
+
+export interface ReportePersonalFila {
+  persona: string;
+  organizacion: string;
+  emergencias: number;
+  otros_servicios: number;
+  participaciones: number;
+  porcentaje: number;
+}
+
+export interface InicioResumen {
+  institucional: boolean;
+  username: string;
+  rol: Rol;
+  fechaCorte: string;
+  nombrePersonal?: string;
+  rangoPersonal?: string | null;
+  companiaPersonal?: string | null;
+  escuadraPersonal?: string | null;
+  estadoPersonal?: EstadoBombero;
+  emergenciasActivas?: number;
+  emergenciasHoy?: number;
+  unidadesTotal?: number;
+  unidadesDisponibles?: number;
+  personalActivo?: number;
+  personalDisponible?: number;
+  piezasInventario?: number;
+  piezasReparacion?: number;
+  emergenciasSemana?: { fecha: string; cantidad: number }[];
+  estadoUnidades?: { estado: EstadoUnidad; cantidad: number }[];
+  recientes?: {
+    id: number;
+    acta: string;
+    tipo: string;
+    direccion: string;
+    estado: EstadoEmergenciaDb;
+    prioridad: PrioridadEmergencia | null;
+    fecha: string;
+  }[];
+  mantenimientos?: {
+    id: number;
+    equipo: string;
+    proximaFecha: string;
+    descripcion: string;
+  }[];
+}
