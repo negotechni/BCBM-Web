@@ -165,6 +165,46 @@ export interface OpcionCatalogoRow {
   activo: boolean;
 }
 
+export type EstadoAsistencia = 'PRESENTE' | 'AUSENTE' | 'PERMISO' | 'REPOSO' | 'VACACIONES' | 'FRANCO';
+export type EstadoHidrante = 'OPERATIVO' | 'BAJA_PRESION' | 'DANADO' | 'FUERA_DE_SERVICIO';
+
+export interface TurnoGuardiaResumen {
+  id: number;
+  fecha: string;
+  escuadra: 'A' | 'B';
+  activo: boolean;
+  iniciado_en: string;
+  cerrado_en: string | null;
+  observaciones: string | null;
+  iniciado_por_username?: string | null;
+  presentesIds: number[];
+}
+
+export interface AsistenciaRow {
+  bombero_id: number;
+  nombre: string;
+  apellido: string;
+  rango: string;
+  compania: string | null;
+  escuadra: 'A' | 'B' | null;
+  estado_operativo: EstadoBombero;
+  estado_asistencia: EstadoAsistencia;
+  observacion: string | null;
+  actualizado_en: string | null;
+}
+
+export interface HidranteRow {
+  id: number;
+  codigo: string;
+  ubicacion: string;
+  referencia: string | null;
+  estado: EstadoHidrante;
+  latitud: number;
+  longitud: number;
+  observacion: string | null;
+  actualizado_en: string;
+}
+
 export interface DespachoCatalogos {
   unidades: UnidadRow[];
   personal: PersonaRef[];
@@ -173,6 +213,7 @@ export interface DespachoCatalogos {
   operadorUnidades: Record<number, number[]>;
   departamentos: string[];
   tiposServicio: string[];
+  turnoActivo?: TurnoGuardiaResumen | null;
 }
 
 export interface ReporteCabinaFila {

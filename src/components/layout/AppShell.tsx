@@ -6,10 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   BarChart3,
+  ClipboardCheck,
   ClipboardList,
   Flame,
   Home,
   LogOut,
+  MapPin,
   Menu,
   Package,
   Radio,
@@ -22,6 +24,7 @@ import {
 } from 'lucide-react';
 import { ROL_LABELS } from '@/lib/domain/constants';
 import type { Rol, SesionActiva } from '@/lib/domain/types';
+import { CabinaRealtimeControls } from '@/components/layout/CabinaRealtimeBar';
 import { Modal } from '@/components/ui/Modal';
 
 interface NavItem {
@@ -53,6 +56,8 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/emergencias', label: 'Emergencias', sectionTitle: 'Emergencias del mes', icon: Flame, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/despacho', label: 'Despacho y movimientos', sectionTitle: 'Despacho y movimientos', icon: Radio, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/servicios', label: 'Otros servicios', sectionTitle: 'Otros servicios del mes', icon: ClipboardList, roles: ['ADMIN', 'DESPACHADOR'] },
+      { href: '/guardia', label: 'Guardia y turno', sectionTitle: 'Control de guardia y pase de lista', icon: ClipboardCheck, roles: ['ADMIN', 'DESPACHADOR'] },
+      { href: '/mapa', label: 'Mapa operativo', sectionTitle: 'Mapa operativo e hidrantes', icon: MapPin, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/reportes', label: 'Reportes de cabina', sectionTitle: 'Reportes de cabina', icon: BarChart3, roles: ['ADMIN', 'DESPACHADOR'] },
     ],
   },
@@ -247,8 +252,11 @@ export function AppShell({
               {currentItem?.sectionTitle ?? 'Sistema de gestión'}
             </span>
           </div>
-          <div className="hidden md:block text-xs text-[#697580] whitespace-nowrap">
-            {fechaLarga} · America/Managua
+          <div className="flex items-center gap-3">
+            {sesion.rol !== 'BOMBERO' && <CabinaRealtimeControls />}
+            <div className="hidden lg:block text-xs text-[#697580] whitespace-nowrap">
+              {fechaLarga} · America/Managua
+            </div>
           </div>
         </header>
 

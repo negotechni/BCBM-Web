@@ -34,6 +34,7 @@ import {
 } from '@/lib/domain/constants';
 import { diaCorto, fechaCompletaManagua, formatearFecha, formatearFechaHora } from '@/lib/domain/datetime';
 import type { EstadoEmergenciaDb, InicioResumen } from '@/lib/domain/types';
+import { useCabinaRealtime } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 
@@ -55,8 +56,8 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
   const [climaNota, setClimaNota] = useState('Fuente: Open-Meteo · Consulta bajo demanda');
   const [cargandoClima, setCargandoClima] = useState(false);
 
-  const actualizar = useCallback(async () => {
-    setCargando(true);
+  const actualizar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     setError(null);
     try {
       const fresh = await apiFetch<InicioResumen>('/api/inicio');
@@ -65,9 +66,17 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo actualizar el resumen.');
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
   }, []);
+
+  useCabinaRealtime({
+    tablas: ['emergencia', 'salida_unidad', 'unidad', 'bombero'],
+    enabled: datos.institucional,
+    onChange: () => {
+      void actualizar(true);
+    },
+  });
 
   useEffect(() => {
     setFechaTexto(fechaCompletaManagua());
@@ -103,7 +112,7 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
         </div>
         <button
           type="button"
-          onClick={actualizar}
+          onClick={() => void actualizar()}
           disabled={cargando}
           className="bcbm-btn bcbm-btn-secondary"
         >
@@ -402,11 +411,13 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
           {/* Accesos rápidos */}
           <div>
             <h3 className="mb-3 font-display text-lg font-bold text-[#25313b]">Accesos rápidos</h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <QuickCard title="Emergencias" desc="Registra actas, consulta salidas y cierra atenciones." href="/emergencias" cta="Ir a emergencias" />
-              <QuickCard title="Despacho" desc="Controla unidades en camino, llegadas y retornos." href="/despacho" cta="Ir a despacho" />
-              <QuickCard title="Personal" desc="Consulta fichas, rangos, compañías y escuadras." href="/personal" cta="Ver personal" />
-              <QuickCard title="Reportes" desc="Vista previa, impresión y exportación PDF/Excel." href="/reportes" cta="Abrir reportes" />
+              <QuickCard title="Despacho en vivo" desc="Cronómetros activos, llegadas y retornos en 1 clic." href="/despacho" cta="Ir a despacho" />
+              <QuickCard title="Guardia y turno" desc="Pase de lista Escuadra A/B para filtrar personal presente." href="/guardia" cta="Gestionar guardia" />
+              <QuickCard title="Mapa operativo" desc="Emergencias activas, hidrantes y enlaces Google Maps/Waze." href="/mapa" cta="Abrir mapa" />
+              <QuickCard title="Pantalla de estación" desc="Tablero TV a pantalla completa sincronizado en vivo." href="/pantalla" cta="Abrir pantalla TV" />
+              <QuickCard title="Reportes" desc="Vista previa, impresión y exportación PDF/Excel/CSV." href="/reportes" cta="Abrir reportes" />
             </div>
             <p className="mt-3 text-xs text-[#73808a]">
               Los datos y acciones del panel se ajustan automáticamente a los permisos de tu cuenta.

@@ -2,21 +2,36 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckSquare,
+  Compass,
+  Copy,
   Edit3,
+  ExternalLink,
   Eye,
   Loader2,
   MapPin,
   MapPinCheck,
+  Navigation,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Settings2,
+  Timer,
   Trash2,
   Truck,
+  Zap,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
+import {
+  construirReferenciaNicaragua,
+  formatearCronometro,
+  segundosDesdeManagua,
+  textoFichaWhatsapp,
+  urlGoogleMaps,
+  urlWaze,
+} from '@/lib/domain/cabina-helpers';
 import {
   ESTADO_EMERGENCIA_LABELS,
   MESES_ES,
@@ -37,6 +52,7 @@ import type {
   SalidaView,
   TipoEmergenciaRow,
 } from '@/lib/domain/types';
+import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
@@ -88,21 +104,28 @@ export function EmergenciasView() {
   const [fLat, setFLat] = useState<number | null>(null);
   const [fLon, setFLon] = useState<number | null>(null);
 
-  // Buscador de ubicación Nominatim
+  // Buscador de ubicación Nominatim + asistente de referencia nicaragüense
   const [mostrarUbicacion, setMostrarUbicacion] = useState(false);
   const [refQuery, setRefQuery] = useState('');
   const [buscandoRef, setBuscandoRef] = useState(false);
   const [lugares, setLugares] = useState<{ nombre: string; latitud: number; longitud: number }[]>([]);
   const [avisoRef, setAvisoRef] = useState<string | null>(null);
+  const [nicPunto, setNicPunto] = useState('');
+  const [nicCuadras, setNicCuadras] = useState('1 cuadra');
+  const [nicRumbo, setNicRumbo] = useState('al lago');
+  const [nicComp, setNicComp] = useState('');
 
   // Despacho inicial opcional (solo al crear)
   const [despacharAlGuardar, setDespacharAlGuardar] = useState(false);
   const [catDespacho, setCatDespacho] = useState<DespachoCatalogos | null>(null);
+  const [dSoloGuardia, setDSoloGuardia] = useState(true);
   const [dUnidadId, setDUnidadId] = useState('');
   const [dOperadorId, setDOperadorId] = useState('');
   const [dJefeId, setDJefeId] = useState('');
   const [dParticipantes, setDParticipantes] = useState<number[]>([]);
   const [dSalida, setDSalida] = useState(ahoraManaguaIso());
+  const [copiadoId, setCopiadoId] = useState<number | null>(null);
+  const [quickBusy, setQuickBusy] = useState(false);
 
   // Modal detalle / salidas
   const [detalleActa, setDetalleActa] = useState<EmergenciaRow | null>(null);
@@ -133,8 +156,8 @@ export function EmergenciasView() {
   const [tipoError, setTipoError] = useState<string | null>(null);
   const [tipoSaving, setTipoSaving] = useState(false);
 
-  const cargar = useCallback(async () => {
-    setLoading(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({
@@ -163,13 +186,26 @@ export function EmergenciasView() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron consultar las emergencias.');
     } finally {
-      setLoading(false);
+      if (!silencioso) setLoading(false);
     }
   }, [anio, escuadraFiltro, estadoFiltro, mes, numeroFiltro, tipoFiltro]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  useCabinaRealtime({
+    tablas: ['emergencia', 'salida_unidad', 'unidad'],
+    onChange: () => {
+      void cargar(true);
+    },
+  });
+
+  const tieneActivas = useMemo(
+    () => emergencias.some((e) => (e.salidas ?? []).some((s) => !s.retorno)),
+    [emergencias],
+  );
+  const ahoraMs = useLiveTick(tieneActivas, 1000);
 
   const seleccionada = useMemo(
     () => emergencias.find((e) => e.id === selectedId) ?? null,
@@ -227,11 +263,25 @@ export function EmergenciasView() {
       try {
         const cat = await apiFetch<DespachoCatalogos>('/api/despacho/catalogos');
         setCatDespacho(cat);
+        setDSoloGuardia(Boolean(cat.turnoActivo && cat.turnoActivo.presentesIds.length > 0));
       } catch {
         setCatDespacho(null);
       }
     }
   }
+
+  const dPresentesSet = useMemo(
+    () => new Set(catDespacho?.turnoActivo?.presentesIds ?? []),
+    [catDespacho],
+  );
+
+  const dPersonalVisible = useMemo(() => {
+    const lista = catDespacho?.personal ?? [];
+    if (dSoloGuardia && catDespacho?.turnoActivo && dPresentesSet.size > 0) {
+      return lista.filter((p) => dPresentesSet.has(p.id));
+    }
+    return lista;
+  }, [catDespacho, dPresentesSet, dSoloGuardia]);
 
   const dUnidadesDisponibles = useMemo(
     () => (catDespacho?.unidades ?? []).filter((u) => u.estado === 'DISPONIBLE'),
@@ -242,10 +292,52 @@ export function EmergenciasView() {
     if (!catDespacho || !dUnidadId) return [];
     const uid = Number(dUnidadId);
     const todas = new Set(catDespacho.operadorTodasIds);
-    return catDespacho.personal.filter(
+    return dPersonalVisible.filter(
       (p) => todas.has(p.id) || (catDespacho.operadorUnidades[p.id] ?? []).includes(uid),
     );
-  }, [catDespacho, dUnidadId]);
+  }, [catDespacho, dPersonalVisible, dUnidadId]);
+
+  async function copiarFicha(em: EmergenciaRow) {
+    const texto = textoFichaWhatsapp({
+      acta: `Acta ${refActa(em)}`,
+      tipo: em.tipo_nombre || 'Sin clasificar',
+      prioridad: em.prioridad,
+      direccion: em.direccion,
+      escuadra: em.escuadra,
+      unidades: (em.salidas ?? []).map((s) => s.unidad_codigo),
+      latitud: em.latitud,
+      longitud: em.longitud,
+    });
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiadoId(em.id);
+      setOkMsg(`Ficha de Acta ${refActa(em)} copiada lista para pegar en WhatsApp.`);
+      window.setTimeout(() => setCopiadoId((prev) => (prev === em.id ? null : prev)), 2500);
+    } catch {
+      setError('No se pudo acceder al portapapeles del navegador.');
+    }
+  }
+
+  async function registrarMovUnClic(salida: SalidaView, esLlegada: boolean) {
+    if (quickBusy) return;
+    setQuickBusy(true);
+    setError(null);
+    try {
+      const endpoint = esLlegada
+        ? `/api/despacho/${salida.id}/llegada`
+        : `/api/despacho/${salida.id}/retorno`;
+      const res = await apiFetch<{ mensaje: string }>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ fecha: ahoraManaguaIso() }),
+      });
+      setOkMsg(`${salida.unidad_codigo}: ${res.mensaje}`);
+      await cargar(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo registrar el movimiento.');
+    } finally {
+      setQuickBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!dOperadoresAutorizados.some((p) => String(p.id) === dOperadorId)) {
@@ -632,7 +724,7 @@ export function EmergenciasView() {
           <div className="flex items-end gap-2">
             <button
               type="button"
-              onClick={cargar}
+              onClick={() => void cargar()}
               disabled={loading}
               className="bcbm-btn bcbm-btn-primary flex-1"
             >
@@ -676,17 +768,68 @@ export function EmergenciasView() {
               </div>
               {salidasSel.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {salidasSel.map((s) => (
-                    <span
-                      key={s.id}
-                      className="rounded border border-[#e0e5e9] bg-[#f8f9fb] px-2 py-0.5 text-[#34414c]"
-                    >
-                      <strong>{s.unidad_codigo}</strong>:{' '}
-                      {s.retorno ? 'Retornó' : s.llegada ? 'En lugar' : 'En camino'}
-                    </span>
-                  ))}
+                  {salidasSel.map((s) => {
+                    const activa = !s.retorno;
+                    const enLugar = Boolean(s.llegada) && !s.retorno;
+                    const segs = activa ? segundosDesdeManagua(enLugar ? s.llegada : s.salida, ahoraMs) : 0;
+                    return (
+                      <span
+                        key={s.id}
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 ${
+                          activa
+                            ? 'border-[#e8cc84] bg-[#fffaf0] text-[#5c3e08]'
+                            : 'border-[#e0e5e9] bg-[#f8f9fb] text-[#34414c]'
+                        }`}
+                      >
+                        <strong>{s.unidad_codigo}</strong>:{' '}
+                        {s.retorno ? 'Retornó' : enLugar ? 'En lugar' : 'En camino'}
+                        {activa && (
+                          <span className="inline-flex items-center gap-0.5 font-mono font-bold text-[#b8242c]">
+                            <Timer className="h-3 w-3" />
+                            {formatearCronometro(segs)}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void copiarFicha(seleccionada)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#34414c] hover:bg-[#edf1f4]"
+                >
+                  {copiadoId === seleccionada.id ? (
+                    <Check className="h-3 w-3 text-[#1f6b40]" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-[#651a21]" />
+                  )}
+                  <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar para WhatsApp'}</span>
+                </button>
+                {seleccionada.latitud !== null && seleccionada.longitud !== null && (
+                  <>
+                    <a
+                      href={urlGoogleMaps(seleccionada.latitud, seleccionada.longitud)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>Google Maps</span>
+                    </a>
+                    <a
+                      href={urlWaze(seleccionada.latitud, seleccionada.longitud)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
+                    >
+                      <Navigation className="h-3 w-3" />
+                      <span>Waze</span>
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -699,30 +842,50 @@ export function EmergenciasView() {
                 <Truck className="h-3.5 w-3.5" />
                 <span>Despachar / salidas</span>
               </button>
-              <button
-                type="button"
-                disabled={pendientesLlegada.length === 0}
-                onClick={() => abrirMovimientoRapido(true)}
-                className="bcbm-btn bcbm-btn-secondary text-xs"
-              >
-                <MapPinCheck className="h-3.5 w-3.5" />
-                <span>
-                  Registrar llegada
-                  {pendientesLlegada.length === 1 ? ` (${pendientesLlegada[0].unidad_codigo})` : ''}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={pendientesRetorno.length === 0}
-                onClick={() => abrirMovimientoRapido(false)}
-                className="bcbm-btn bcbm-btn-secondary text-xs"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>
-                  Registrar retorno
-                  {pendientesRetorno.length === 1 ? ` (${pendientesRetorno[0].unidad_codigo})` : ''}
-                </span>
-              </button>
+              {pendientesLlegada.length === 1 ? (
+                <button
+                  type="button"
+                  disabled={quickBusy}
+                  onClick={() => void registrarMovUnClic(pendientesLlegada[0], true)}
+                  className="bcbm-btn bcbm-btn-primary text-xs"
+                  title="Registra la llegada al lugar en 1 clic con hora actual de Managua"
+                >
+                  {quickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                  <span>Llegó ahora ({pendientesLlegada[0].unidad_codigo})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pendientesLlegada.length === 0}
+                  onClick={() => abrirMovimientoRapido(true)}
+                  className="bcbm-btn bcbm-btn-secondary text-xs"
+                >
+                  <MapPinCheck className="h-3.5 w-3.5" />
+                  <span>Registrar llegada</span>
+                </button>
+              )}
+              {pendientesRetorno.length === 1 ? (
+                <button
+                  type="button"
+                  disabled={quickBusy}
+                  onClick={() => void registrarMovUnClic(pendientesRetorno[0], false)}
+                  className="bcbm-btn bcbm-btn-primary text-xs"
+                  title="Registra el retorno a estación en 1 clic con hora actual de Managua"
+                >
+                  {quickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                  <span>Retornó ahora ({pendientesRetorno[0].unidad_codigo})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pendientesRetorno.length === 0}
+                  onClick={() => abrirMovimientoRapido(false)}
+                  className="bcbm-btn bcbm-btn-secondary text-xs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Registrar retorno</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => abrirDetalle(seleccionada.id)}
@@ -1055,6 +1218,20 @@ export function EmergenciasView() {
 
               {despacharAlGuardar && (
                 <div className="mt-3 space-y-3 border-t border-[#e7ebee] pt-3">
+                  {catDespacho?.turnoActivo && (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-1 text-[11px] font-semibold text-[#1f6b40]">
+                      <input
+                        type="checkbox"
+                        checked={dSoloGuardia}
+                        onChange={(e) => setDSoloGuardia(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#1f6b40]"
+                      />
+                      <span>
+                        Solo presentes en guardia (Escuadra {catDespacho.turnoActivo.escuadra} ·{' '}
+                        {catDespacho.turnoActivo.presentesIds.length})
+                      </span>
+                    </label>
+                  )}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="d-unidad" className="bcbm-label">
@@ -1117,7 +1294,7 @@ export function EmergenciasView() {
                       onChange={(e) => setDJefeId(e.target.value)}
                     >
                       <option value="">Sin jefe asignado</option>
-                      {(catDespacho?.personal ?? []).map((p) => (
+                      {dPersonalVisible.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.nombre}
                         </option>
@@ -1127,7 +1304,7 @@ export function EmergenciasView() {
                   <div>
                     <div className="bcbm-label">Otros integrantes ({dParticipantes.length})</div>
                     <div className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-[#d8dfe5] bg-white p-2">
-                      {(catDespacho?.personal ?? []).map((p) => (
+                      {dPersonalVisible.map((p) => (
                         <label
                           key={p.id}
                           className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 text-xs hover:bg-[#f5f7fa]"
@@ -1177,7 +1354,69 @@ export function EmergenciasView() {
               </span>
             </button>
             {mostrarUbicacion && (
-              <div className="mt-3 space-y-2.5 border-t border-[#e7ebee] pt-3">
+              <div className="mt-3 space-y-3 border-t border-[#e7ebee] pt-3">
+                {/* Asistente rápido de direcciones nicaragüenses */}
+                <div className="rounded-md border border-[#e2e7eb] bg-white p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#651a21]">
+                    <Compass className="h-3.5 w-3.5" />
+                    <span>Asistente de referencia nicaragüense</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <input
+                      type="text"
+                      className="bcbm-input text-xs"
+                      placeholder="Ej. De los semáforos del Iván"
+                      value={nicPunto}
+                      onChange={(e) => setNicPunto(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="bcbm-input text-xs"
+                      placeholder="Ej. 2 cuadras"
+                      value={nicCuadras}
+                      onChange={(e) => setNicCuadras(e.target.value)}
+                    />
+                    <select
+                      className="bcbm-input text-xs"
+                      value={nicRumbo}
+                      onChange={(e) => setNicRumbo(e.target.value)}
+                    >
+                      <option value="al lago">al lago (Norte)</option>
+                      <option value="al sur">al sur</option>
+                      <option value="arriba">arriba (Este)</option>
+                      <option value="abajo">abajo (Oeste)</option>
+                      <option value="al lago, 1/2 cuadra arriba">al lago, 1/2 c. arriba</option>
+                      <option value="al lago, 1/2 cuadra abajo">al lago, 1/2 c. abajo</option>
+                    </select>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      className="bcbm-input flex-1 text-xs"
+                      placeholder="Seña adicional opcional (ej. portón rojo, casa esquinera)"
+                      value={nicComp}
+                      onChange={(e) => setNicComp(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = construirReferenciaNicaragua({
+                          puntoReferencia: nicPunto,
+                          cuadras: nicCuadras,
+                          rumbo: nicRumbo,
+                          complemento: nicComp,
+                        });
+                        if (txt) {
+                          setFDireccion(txt.slice(0, 200));
+                        }
+                      }}
+                      className="bcbm-btn bcbm-btn-secondary text-xs"
+                    >
+                      Usar en dirección
+                    </button>
+                  </div>
+                </div>
+
                 <div className="flex gap-2">
                   <input
                     type="text"

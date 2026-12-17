@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Loader2,
@@ -10,8 +11,17 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
+  Timer,
+  Zap,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
+import {
+  formatearCronometro,
+  nivelAlertaCronometro,
+  segundosDesdeManagua,
+  segundosEntreManagua,
+} from '@/lib/domain/cabina-helpers';
 import {
   estadoMovimientoSalida,
   MESES_ES,
@@ -24,6 +34,7 @@ import {
   mesAnioActualManagua,
 } from '@/lib/domain/datetime';
 import type { DespachoCatalogos, SalidaView } from '@/lib/domain/types';
+import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
@@ -75,9 +86,11 @@ export function DespachoView({
   const [fechaMov, setFechaMov] = useState(ahoraManaguaIso());
   const [movError, setMovError] = useState<string | null>(null);
   const [movSubmitting, setMovSubmitting] = useState(false);
+  const [quickMovId, setQuickMovId] = useState<number | null>(null);
+  const [soloGuardia, setSoloGuardia] = useState(true);
 
-  const cargar = useCallback(async () => {
-    setLoading(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams();
@@ -97,13 +110,24 @@ export function DespachoView({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron consultar las salidas.');
     } finally {
-      setLoading(false);
+      if (!silencioso) setLoading(false);
     }
   }, [actaFija, anio, mes, otros, soloActivas]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Actualización automática en tiempo real vía Supabase Realtime
+  useCabinaRealtime({
+    tablas: ['salida_unidad', 'emergencia', 'unidad'],
+    onChange: () => {
+      void cargar(true);
+    },
+  });
+
+  const tieneSalidasActivas = useMemo(() => salidas.some((s) => !s.retorno), [salidas]);
+  const ahoraMs = useLiveTick(tieneSalidasActivas, 1000);
 
   const filtradas = useMemo(() => {
     const q = normalizarBusqueda(buscar);
@@ -149,12 +173,26 @@ export function DespachoView({
     try {
       const cat = await apiFetch<DespachoCatalogos>('/api/despacho/catalogos');
       setCatalogos(cat);
+      setSoloGuardia(Boolean(cat.turnoActivo && cat.turnoActivo.presentesIds.length > 0));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'No se pudieron cargar los catálogos.');
     } finally {
       setCargandoCat(false);
     }
   }
+
+  const presentesSet = useMemo(
+    () => new Set(catalogos?.turnoActivo?.presentesIds ?? []),
+    [catalogos],
+  );
+
+  const personalVisible = useMemo(() => {
+    const lista = catalogos?.personal ?? [];
+    if (soloGuardia && catalogos?.turnoActivo && presentesSet.size > 0) {
+      return lista.filter((p) => presentesSet.has(p.id));
+    }
+    return lista;
+  }, [catalogos, presentesSet, soloGuardia]);
 
   const unidadesDisponibles = useMemo(
     () => (catalogos?.unidades ?? []).filter((u) => u.estado === 'DISPONIBLE'),
@@ -165,10 +203,10 @@ export function DespachoView({
     if (!catalogos || !unidadId) return [];
     const uid = Number(unidadId);
     const todas = new Set(catalogos.operadorTodasIds);
-    return catalogos.personal.filter(
+    return personalVisible.filter(
       (p) => todas.has(p.id) || (catalogos.operadorUnidades[p.id] ?? []).includes(uid),
     );
-  }, [catalogos, unidadId]);
+  }, [catalogos, personalVisible, unidadId]);
 
   useEffect(() => {
     if (!operadoresAutorizados.some((p) => String(p.id) === operadorId)) {
@@ -220,6 +258,51 @@ export function DespachoView({
     setMovError(null);
     setFechaMov(ahoraManaguaIso());
     setModalMov({ esLlegada, salida });
+  }
+
+  async function registrarMovimientoRapido(salida: SalidaView, esLlegada: boolean) {
+    if (quickMovId !== null) return;
+    setQuickMovId(salida.id);
+    setError(null);
+    try {
+      const endpoint = esLlegada
+        ? `/api/despacho/${salida.id}/llegada`
+        : `/api/despacho/${salida.id}/retorno`;
+      const res = await apiFetch<{ mensaje: string }>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ fecha: ahoraManaguaIso() }),
+      });
+      setOkMsg(`${salida.unidad_codigo}: ${res.mensaje}`);
+      await cargar(true);
+      onMutated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo registrar el movimiento rápido.');
+    } finally {
+      setQuickMovId(null);
+    }
+  }
+
+  function calcularCronoSalida(s: SalidaView) {
+    if (s.retorno) {
+      const segsTotal = segundosEntreManagua(s.salida, s.retorno);
+      const segsRuta = !otros && s.llegada ? segundosEntreManagua(s.salida, s.llegada) : null;
+      return {
+        activo: false,
+        texto: segsTotal !== null ? `Duración ${formatearCronometro(segsTotal)}` : 'Finalizado',
+        subtexto: segsRuta !== null ? `Ruta ${formatearCronometro(segsRuta)}` : null,
+        alerta: { nivel: 'normal' as const, etiqueta: null as string | null },
+      };
+    }
+    const enEscena = !otros && Boolean(s.llegada);
+    const segs = segundosDesdeManagua(enEscena ? s.llegada : s.salida, ahoraMs);
+    const segsRuta = enEscena ? segundosEntreManagua(s.salida, s.llegada) : null;
+    const alerta = nivelAlertaCronometro({ enEscena, segundos: segs, esOtroServicio: otros });
+    return {
+      activo: true,
+      texto: `${enEscena ? 'En escena' : otros ? 'Fuera' : 'En ruta'} · ${formatearCronometro(segs)}`,
+      subtexto: segsRuta !== null ? `Ruta ${formatearCronometro(segsRuta)}` : null,
+      alerta,
+    };
   }
 
   async function confirmarMovimiento(e: React.FormEvent) {
@@ -275,7 +358,7 @@ export function DespachoView({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={cargar}
+              onClick={() => void cargar()}
               disabled={loading}
               className="bcbm-btn bcbm-btn-secondary"
             >
@@ -305,7 +388,7 @@ export function DespachoView({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={cargar}
+              onClick={() => void cargar()}
               disabled={loading}
               className="bcbm-btn bcbm-btn-secondary text-xs"
             >
@@ -396,98 +479,163 @@ export function DespachoView({
         </div>
       )}
 
-      {/* Panel contextual de la salida seleccionada: unidad, tripulación, último movimiento y siguiente paso */}
-      {seleccionada && estadoSel && (
-        <div className="bcbm-card border-l-4 border-l-[#b8242c] p-4">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-lg font-bold text-[#20282f]">
-                  Unidad {seleccionada.unidad_codigo}
-                </span>
-                <Badge label={estadoSel.texto} tone={estadoSel.tono} />
-                <span className="text-xs font-semibold text-[#697580]">
-                  {otros
-                    ? `Servicio #${seleccionada.otro_servicio_id} · ${nombreTipoServicio(seleccionada.tipo_servicio)}`
-                    : seleccionada.numero_acta
-                      ? `Acta ${seleccionada.numero_acta}`
-                      : `Emergencia #${seleccionada.emergencia_id}`}
-                </span>
-              </div>
-              <p className="text-xs text-[#42505b]">
-                <strong>Operador:</strong> {seleccionada.operador.nombre}
-                {seleccionada.jefe ? (
-                  <>
-                    {' '}· <strong>Jefe:</strong> {seleccionada.jefe.nombre}
-                  </>
-                ) : null}
-                {' '}· <strong>Tripulación ({seleccionada.participantes.length}):</strong>{' '}
-                {seleccionada.participantes.map((p) => p.nombre).join(', ')}
-              </p>
-              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#697580]">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  Salida: <strong className="text-[#20282f]">{formatearFechaHora(seleccionada.salida)}</strong>
-                </span>
-                {!otros && (
-                  <span>
-                    Llegada:{' '}
-                    <strong className="text-[#20282f]">
-                      {formatearFechaHora(seleccionada.llegada, 'Pendiente')}
-                    </strong>
+      {/* Panel contextual de la salida seleccionada: unidad, cronómetro en vivo, tripulación y botones 1 clic */}
+      {seleccionada && estadoSel && (() => {
+        const cronoSel = calcularCronoSalida(seleccionada);
+        const busyQuick = quickMovId === seleccionada.id;
+        return (
+          <div className="bcbm-card border-l-4 border-l-[#b8242c] p-4">
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-lg font-bold text-[#20282f]">
+                    Unidad {seleccionada.unidad_codigo}
                   </span>
-                )}
-                <span>
-                  {otros ? 'Entrada:' : 'Retorno:'}{' '}
-                  <strong className="text-[#20282f]">
-                    {formatearFechaHora(seleccionada.retorno, 'Pendiente')}
-                  </strong>
-                </span>
-              </p>
-            </div>
-
-            <div className="flex flex-col items-start gap-1.5 lg:items-end shrink-0">
-              <div className="flex flex-wrap items-center gap-2">
-                {!otros && (
-                  <button
-                    type="button"
-                    disabled={!puedeLlegada}
-                    onClick={() => abrirMovimiento(seleccionada, true)}
-                    className={`bcbm-btn ${puedeLlegada ? 'bcbm-btn-primary' : 'bcbm-btn-secondary'}`}
+                  <Badge label={estadoSel.texto} tone={estadoSel.tono} />
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
+                      !cronoSel.activo
+                        ? 'bg-[#eef2f5] text-[#465560]'
+                        : cronoSel.alerta.nivel === 'danger'
+                          ? 'bg-[#fce8e9] text-[#a31d25] ring-1 ring-[#e29aa0]'
+                          : cronoSel.alerta.nivel === 'warning'
+                            ? 'bg-[#fff5dc] text-[#8d6112] ring-1 ring-[#e8cc84]'
+                            : 'bg-[#ebf3fb] text-[#1f4d7a]'
+                    }`}
                   >
-                    <MapPinCheck className="h-4 w-4" />
-                    <span>Registrar llegada de {seleccionada.unidad_codigo}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={!puedeRetorno}
-                  onClick={() => abrirMovimiento(seleccionada, false)}
-                  className={`bcbm-btn ${puedeRetorno ? 'bcbm-btn-primary' : 'bcbm-btn-secondary'}`}
-                >
-                  {seleccionada.retorno ? (
-                    <CheckCircle2 className="h-4 w-4" />
-                  ) : (
-                    <RotateCcw className="h-4 w-4" />
+                    <Timer className="h-3.5 w-3.5" />
+                    <span>{cronoSel.texto}</span>
+                  </span>
+                  {cronoSel.alerta.etiqueta && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#b8242c] px-2 py-0.5 text-[11px] font-bold text-white">
+                      <AlertTriangle className="h-3 w-3" />
+                      {cronoSel.alerta.etiqueta}
+                    </span>
+                  )}
+                  <span className="text-xs font-semibold text-[#697580]">
+                    {otros
+                      ? `Servicio #${seleccionada.otro_servicio_id} · ${nombreTipoServicio(seleccionada.tipo_servicio)}`
+                      : seleccionada.numero_acta
+                        ? `Acta ${seleccionada.numero_acta}`
+                        : `Emergencia #${seleccionada.emergencia_id}`}
+                  </span>
+                </div>
+                <p className="text-xs text-[#42505b]">
+                  <strong>Operador:</strong> {seleccionada.operador.nombre}
+                  {seleccionada.jefe ? (
+                    <>
+                      {' '}· <strong>Jefe:</strong> {seleccionada.jefe.nombre}
+                    </>
+                  ) : null}
+                  {' '}· <strong>Tripulación ({seleccionada.participantes.length}):</strong>{' '}
+                  {seleccionada.participantes.map((p) => p.nombre).join(', ')}
+                </p>
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#697580]">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" />
+                    Salida: <strong className="text-[#20282f]">{formatearFechaHora(seleccionada.salida)}</strong>
+                  </span>
+                  {!otros && (
+                    <span>
+                      Llegada:{' '}
+                      <strong className="text-[#20282f]">
+                        {formatearFechaHora(seleccionada.llegada, 'Pendiente')}
+                      </strong>
+                    </span>
                   )}
                   <span>
-                    {seleccionada.retorno
-                      ? 'Movimiento completado'
-                      : otros
-                        ? `Registrar entrada de ${seleccionada.unidad_codigo}`
-                        : `Registrar retorno de ${seleccionada.unidad_codigo}`}
+                    {otros ? 'Entrada:' : 'Retorno:'}{' '}
+                    <strong className="text-[#20282f]">
+                      {formatearFechaHora(seleccionada.retorno, 'Pendiente')}
+                    </strong>
                   </span>
-                </button>
+                  {cronoSel.subtexto && (
+                    <span className="font-mono text-[11px] font-semibold text-[#465560]">
+                      ({cronoSel.subtexto})
+                    </span>
+                  )}
+                </p>
               </div>
-              {!otros && !seleccionada.llegada && !seleccionada.retorno && (
-                <span className="text-[11px] text-[#88661a]">
-                  Registra primero la llegada al lugar para habilitar el retorno.
-                </span>
-              )}
+
+              <div className="flex flex-col items-start gap-1.5 lg:items-end shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {!otros && puedeLlegada && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyQuick}
+                        onClick={() => void registrarMovimientoRapido(seleccionada, true)}
+                        className="bcbm-btn bcbm-btn-primary"
+                        title="Registra la llegada con la hora exacta actual de Managua en 1 clic"
+                      >
+                        {busyQuick ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Zap className="h-4 w-4" />
+                        )}
+                        <span>Llegó ahora · {seleccionada.unidad_codigo}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyQuick}
+                        onClick={() => abrirMovimiento(seleccionada, true)}
+                        className="bcbm-btn bcbm-btn-secondary"
+                        title="Registrar llegada indicando otra hora"
+                      >
+                        <MapPinCheck className="h-4 w-4" />
+                        <span>Otra hora…</span>
+                      </button>
+                    </>
+                  )}
+                  {puedeRetorno && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyQuick}
+                        onClick={() => void registrarMovimientoRapido(seleccionada, false)}
+                        className="bcbm-btn bcbm-btn-primary"
+                        title="Registra el retorno con la hora exacta actual de Managua en 1 clic"
+                      >
+                        {busyQuick ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Zap className="h-4 w-4" />
+                        )}
+                        <span>
+                          {otros
+                            ? `Entró ahora · ${seleccionada.unidad_codigo}`
+                            : `Retornó ahora · ${seleccionada.unidad_codigo}`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyQuick}
+                        onClick={() => abrirMovimiento(seleccionada, false)}
+                        className="bcbm-btn bcbm-btn-secondary"
+                        title="Registrar retorno indicando otra hora"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        <span>Otra hora…</span>
+                      </button>
+                    </>
+                  )}
+                  {seleccionada.retorno && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#cde6d7] bg-[#effaf3] px-3 py-2 text-xs font-semibold text-[#1f6b40]">
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Movimiento completado</span>
+                    </span>
+                  )}
+                </div>
+                {!otros && !seleccionada.llegada && !seleccionada.retorno && (
+                  <span className="text-[11px] text-[#88661a]">
+                    1 clic registra la hora exacta de cabina; tras la llegada se habilita el retorno.
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Tabla */}
       <div className="bcbm-card overflow-hidden">
@@ -496,6 +644,8 @@ export function DespachoView({
             <thead>
               <tr>
                 <th>Estado</th>
+                <th>Cronómetro</th>
+                <th>Acción rápida</th>
                 <th>Actividad</th>
                 <th>Unidad</th>
                 <th>{otros ? 'Salida' : 'Sale'}</th>
@@ -512,21 +662,25 @@ export function DespachoView({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={otros ? 11 : 11} className="py-10 text-center text-[#697580]">
+                  <td colSpan={13} className="py-10 text-center text-[#697580]">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#b8242c]" />
                     <div className="mt-2 text-xs">Consultando salidas…</div>
                   </td>
                 </tr>
               ) : filtradas.length === 0 ? (
                 <tr>
-                  <td colSpan={otros ? 11 : 11} className="py-10 text-center text-sm text-[#697580]">
+                  <td colSpan={13} className="py-10 text-center text-sm text-[#697580]">
                     No hay {otros ? 'servicios' : 'salidas'} para esta consulta.
                   </td>
                 </tr>
               ) : (
                 filtradas.map((s) => {
                   const est = estadoMovimientoSalida(s, otros);
+                  const crono = calcularCronoSalida(s);
                   const isSel = s.id === selectedId;
+                  const rowLlegada = !otros && !s.llegada && !s.retorno;
+                  const rowRetorno = !s.retorno && (otros || Boolean(s.llegada));
+                  const busyRow = quickMovId === s.id;
                   return (
                     <tr
                       key={s.id}
@@ -535,6 +689,65 @@ export function DespachoView({
                     >
                       <td>
                         <Badge label={est.texto} tone={est.tono} />
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <div className="flex flex-col gap-0.5">
+                          <span
+                            className={`inline-flex w-fit items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                              !crono.activo
+                                ? 'bg-[#f1f4f7] text-[#5a6a77]'
+                                : crono.alerta.nivel === 'danger'
+                                  ? 'bg-[#fce8e9] text-[#a31d25]'
+                                  : crono.alerta.nivel === 'warning'
+                                    ? 'bg-[#fff5dc] text-[#8d6112]'
+                                    : 'bg-[#ebf3fb] text-[#1f4d7a]'
+                            }`}
+                          >
+                            <Timer className="h-3 w-3" />
+                            {crono.texto}
+                          </span>
+                          {crono.alerta.etiqueta && (
+                            <span className="text-[10px] font-bold text-[#b8242c]">
+                              {crono.alerta.etiqueta}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td
+                        className="whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {rowLlegada ? (
+                          <button
+                            type="button"
+                            disabled={busyRow}
+                            onClick={() => void registrarMovimientoRapido(s, true)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#b8242c] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#9d1b23] disabled:opacity-50"
+                          >
+                            {busyRow ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Zap className="h-3 w-3" />
+                            )}
+                            <span>Llegó ahora</span>
+                          </button>
+                        ) : rowRetorno ? (
+                          <button
+                            type="button"
+                            disabled={busyRow}
+                            onClick={() => void registrarMovimientoRapido(s, false)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#1f6b40] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#185432] disabled:opacity-50"
+                          >
+                            {busyRow ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Zap className="h-3 w-3" />
+                            )}
+                            <span>{otros ? 'Entró ahora' : 'Retornó ahora'}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#7c8a96]">Completado</span>
+                        )}
                       </td>
                       <td className="font-semibold whitespace-nowrap">
                         {otros
@@ -736,8 +949,29 @@ export function DespachoView({
 
             {/* Sección 3: Personal y tripulación */}
             <div className="space-y-3 rounded-lg border border-[#e7ebee] bg-[#fafbfc] p-3.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#a6232a]">
-                3. Tripulación disponible
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#a6232a]">
+                  3. Tripulación disponible
+                </div>
+                {catalogos?.turnoActivo ? (
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-1 text-[11px] font-semibold text-[#1f6b40]">
+                    <input
+                      type="checkbox"
+                      checked={soloGuardia}
+                      onChange={(e) => setSoloGuardia(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#1f6b40]"
+                    />
+                    <span>
+                      Solo presentes en guardia (Escuadra {catalogos.turnoActivo.escuadra} ·{' '}
+                      {catalogos.turnoActivo.presentesIds.length})
+                    </span>
+                  </label>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#8a6113]">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    Sin guardia activa (mostrando todo el personal disponible)
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -756,12 +990,15 @@ export function DespachoView({
                       {!unidadId
                         ? 'Selecciona primero una unidad'
                         : operadoresAutorizados.length === 0
-                          ? 'Sin operadores autorizados disponibles'
+                          ? soloGuardia && catalogos?.turnoActivo
+                            ? 'Sin operadores en guardia (desmarca el filtro para apoyo)'
+                            : 'Sin operadores autorizados disponibles'
                           : 'Seleccionar operador…'}
                     </option>
                     {operadoresAutorizados.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre}
+                        {catalogos?.turnoActivo && !presentesSet.has(p.id) ? ' (Fuera de guardia)' : ''}
                       </option>
                     ))}
                   </select>
@@ -777,9 +1014,10 @@ export function DespachoView({
                     onChange={(e) => setJefeId(e.target.value)}
                   >
                     <option value="">Sin jefe asignado</option>
-                    {(catalogos?.personal ?? []).map((p) => (
+                    {personalVisible.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre}
+                        {catalogos?.turnoActivo && !presentesSet.has(p.id) ? ' (Fuera de guardia)' : ''}
                       </option>
                     ))}
                   </select>
@@ -794,29 +1032,45 @@ export function DespachoView({
                   Operador y jefe se incluyen automáticamente una sola vez en la tripulación.
                 </p>
                 <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-[#d8dfe5] bg-white p-2.5">
-                  {(catalogos?.personal ?? []).length === 0 ? (
-                    <div className="text-xs text-[#697580]">No hay personal disponible.</div>
+                  {personalVisible.length === 0 ? (
+                    <div className="text-xs text-[#697580]">
+                      No hay personal disponible con el filtro actual.
+                    </div>
                   ) : (
-                    (catalogos?.personal ?? []).map((p) => {
+                    personalVisible.map((p) => {
                       const checked = participantes.includes(p.id);
+                      const enGuardia = presentesSet.has(p.id);
                       return (
                         <label
                           key={p.id}
-                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-[#f5f7fa]"
+                          className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-[#f5f7fa]"
                         >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            className="h-3.5 w-3.5 accent-[#b8242c]"
-                            onChange={(e) =>
-                              setParticipantes((prev) =>
-                                e.target.checked
-                                  ? [...prev, p.id]
-                                  : prev.filter((x) => x !== p.id),
-                              )
-                            }
-                          />
-                          <span>{p.nombre}</span>
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              className="h-3.5 w-3.5 accent-[#b8242c]"
+                              onChange={(e) =>
+                                setParticipantes((prev) =>
+                                  e.target.checked
+                                    ? [...prev, p.id]
+                                    : prev.filter((x) => x !== p.id),
+                                )
+                              }
+                            />
+                            <span>{p.nombre}</span>
+                          </span>
+                          {catalogos?.turnoActivo && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                enGuardia
+                                  ? 'bg-[#eaf7ef] text-[#1f6b40]'
+                                  : 'bg-[#f1f4f7] text-[#697580]'
+                              }`}
+                            >
+                              {enGuardia ? 'En guardia' : 'Apoyo'}
+                            </span>
+                          )}
                         </label>
                       );
                     })

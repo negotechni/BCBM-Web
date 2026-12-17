@@ -169,3 +169,33 @@ export const MESES_ES = [
   { valor: 11, nombre: 'Noviembre' },
   { valor: 12, nombre: 'Diciembre' },
 ] as const;
+
+export const ESTADO_ASISTENCIA_LABELS: Record<
+  'PRESENTE' | 'AUSENTE' | 'PERMISO' | 'REPOSO' | 'VACACIONES' | 'FRANCO',
+  string
+> = {
+  PRESENTE: 'Presente',
+  FRANCO: 'Franco (libre)',
+  PERMISO: 'Permiso',
+  REPOSO: 'Reposo médico',
+  VACACIONES: 'Vacaciones',
+  AUSENTE: 'Ausente',
+};
+
+export const ESTADO_HIDRANTE_LABELS: Record<
+  'OPERATIVO' | 'BAJA_PRESION' | 'DANADO' | 'FUERA_DE_SERVICIO',
+  string
+> = {
+  OPERATIVO: 'Operativo',
+  BAJA_PRESION: 'Baja presión',
+  DANADO: 'Dañado',
+  FUERA_DE_SERVICIO: 'Fuera de servicio',
+};
+
+/** Coordenadas de referencia de la Estación Central del BCBM en Managua */
+export const BCBM_ESTACION_CENTRAL = {
+  nombre: 'Estación Central BCBM',
+  direccion: 'Managua, Nicaragua',
+  latitud: 12.1364,
+  longitud: -86.2514,
+} as const;
