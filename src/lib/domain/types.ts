@@ -460,4 +460,29 @@ export interface InicioResumen {
     proximaFecha: string;
     descripcion: string;
   }[];
+  /** Enriquecimiento operativo en vivo para el dashboard institucional */
+  turnoActivo?: {
+    id: number;
+    fecha: string;
+    escuadra: 'A' | 'B';
+    iniciado_en: string;
+    presentesCount: number;
+  } | null;
+  salidasActivas?: (SalidaView & { esOtroServicio: boolean })[];
+  flota?: {
+    id: number;
+    codigo: string;
+    tipo: string;
+    estado: EstadoUnidad;
+  }[];
+  novedadesRecientes?: {
+    id: number;
+    fecha_hora: string;
+    categoria: string;
+    contenido: string;
+    autor_username: string;
+  }[];
+  otrosServiciosActivos?: number;
+  hidrantesTotal?: number;
+  hidrantesOperativos?: number;
 }
