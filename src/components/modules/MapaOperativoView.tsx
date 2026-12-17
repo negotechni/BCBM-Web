@@ -25,6 +25,7 @@ import {
   textoFichaWhatsapp,
   urlGoogleMaps,
   urlWaze,
+  urlWhatsappCompartir,
 } from '@/lib/domain/cabina-helpers';
 import {
   BCBM_ESTACION_CENTRAL,
@@ -476,8 +477,27 @@ export function MapaOperativoView() {
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
-                          <span>{copiadoId === em.id ? 'Copiado' : 'WhatsApp'}</span>
+                          <span>{copiadoId === em.id ? 'Copiado' : 'Copiar'}</span>
                         </button>
+                        <a
+                          href={urlWhatsappCompartir(
+                            textoFichaWhatsapp({
+                              acta: actaTxt,
+                              tipo: em.tipo_nombre,
+                              prioridad: em.prioridad,
+                              direccion: em.direccion,
+                              escuadra: em.escuadra,
+                              unidades: em.salidas.map((s) => s.unidad_codigo),
+                              latitud: em.latitud,
+                              longitud: em.longitud,
+                            }),
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded border border-[#bde0cb] bg-[#eaf7ef] px-2 py-1 text-[11px] font-bold text-[#1f6b40] hover:bg-[#dbf1e3]"
+                        >
+                          <span>WhatsApp</span>
+                        </a>
                         {tieneGps ? (
                           <>
                             <button

@@ -34,6 +34,7 @@ import {
   mesAnioActualManagua,
 } from '@/lib/domain/datetime';
 import type { DespachoCatalogos, SalidaView } from '@/lib/domain/types';
+import { guardarBorrador, leerBorrador, limpiarBorrador } from '@/lib/offline/draft-storage';
 import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
@@ -88,6 +89,8 @@ export function DespachoView({
   const [movSubmitting, setMovSubmitting] = useState(false);
   const [quickMovId, setQuickMovId] = useState<number | null>(null);
   const [soloGuardia, setSoloGuardia] = useState(true);
+  const [borradorRestaurado, setBorradorRestaurado] = useState(false);
+  const draftKey = otros ? 'bcbm_draft_nuevo_servicio' : 'bcbm_draft_nueva_salida';
 
   const cargar = useCallback(async (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -161,11 +164,21 @@ export function DespachoView({
     setFormError(null);
     setCargandoCat(true);
     setModalNueva(true);
-    setEmergenciaId(actaFija ? String(actaFija) : '');
-    setDepartamento('');
-    setTipoServicio('');
-    setDetalleTexto('');
-    setUnidadId('');
+    const borrador = !actaFija
+      ? leerBorrador<{
+          departamento: string;
+          tipoServicio: string;
+          detalleTexto: string;
+          unidadId: string;
+          emergenciaId: string;
+        }>(draftKey)
+      : null;
+    setBorradorRestaurado(Boolean(borrador));
+    setEmergenciaId(actaFija ? String(actaFija) : (borrador?.emergenciaId ?? ''));
+    setDepartamento(borrador?.departamento ?? '');
+    setTipoServicio(borrador?.tipoServicio ?? '');
+    setDetalleTexto(borrador?.detalleTexto ?? '');
+    setUnidadId(borrador?.unidadId ?? '');
     setOperadorId('');
     setJefeId('');
     setParticipantes([]);
@@ -209,6 +222,18 @@ export function DespachoView({
   }, [catalogos, personalVisible, unidadId]);
 
   useEffect(() => {
+    if (!modalNueva || actaFija) return;
+    if (!departamento && !tipoServicio && !detalleTexto.trim() && !unidadId && !emergenciaId) return;
+    guardarBorrador(draftKey, {
+      departamento,
+      tipoServicio,
+      detalleTexto,
+      unidadId,
+      emergenciaId,
+    });
+  }, [actaFija, departamento, detalleTexto, draftKey, emergenciaId, modalNueva, tipoServicio, unidadId]);
+
+  useEffect(() => {
     if (!operadoresAutorizados.some((p) => String(p.id) === operadorId)) {
       setOperadorId('');
     }
@@ -243,6 +268,8 @@ export function DespachoView({
           salida: fechaSalida,
         }),
       });
+      limpiarBorrador(draftKey);
+      setBorradorRestaurado(false);
       setModalNueva(false);
       setOkMsg(res.mensaje);
       await cargar();
@@ -822,6 +849,26 @@ export function DespachoView({
         ) : (
           <form id="form-nueva-salida" onSubmit={guardarNuevaSalida} className="space-y-4">
             <FeedbackBanner tipo="error" mensaje={formError} />
+            {borradorRestaurado && !actaFija && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e9d59e] bg-[#fff9e8] px-3 py-2 text-xs text-[#7a5410]">
+                <span>Se restauró un borrador local para evitar pérdida de datos.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    limpiarBorrador(draftKey);
+                    setBorradorRestaurado(false);
+                    setDepartamento('');
+                    setTipoServicio('');
+                    setDetalleTexto('');
+                    setUnidadId('');
+                    setEmergenciaId('');
+                  }}
+                  className="font-bold text-[#a31d25] underline"
+                >
+                  Descartar
+                </button>
+              </div>
+            )}
 
             {/* Sección 1: Actividad */}
             <div className="space-y-3 rounded-lg border border-[#e7ebee] bg-[#fafbfc] p-3.5">

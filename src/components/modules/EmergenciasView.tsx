@@ -32,7 +32,9 @@ import {
   textoFichaWhatsapp,
   urlGoogleMaps,
   urlWaze,
+  urlWhatsappCompartir,
 } from '@/lib/domain/cabina-helpers';
+import { guardarBorrador, leerBorrador, limpiarBorrador } from '@/lib/offline/draft-storage';
 import {
   ESTADO_EMERGENCIA_LABELS,
   MESES_ES,
@@ -129,6 +131,9 @@ export function EmergenciasView() {
   const [dSalida, setDSalida] = useState(ahoraManaguaIso());
   const [copiadoId, setCopiadoId] = useState<number | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
+  const [borradorRestaurado, setBorradorRestaurado] = useState(false);
+
+  const DRAFT_EMERGENCIA_KEY = 'bcbm_draft_nueva_emergencia';
 
   // Modal detalle / salidas
   const [detalleActa, setDetalleActa] = useState<EmergenciaRow | null>(null);
@@ -237,19 +242,35 @@ export function EmergenciasView() {
   async function abrirFormulario(em: EmergenciaRow | null) {
     setEditando(em);
     setFormError(null);
-    setFActa(em?.numero_acta ?? '');
     const nowIso = ahoraManaguaIso();
+    const borrador = !em
+      ? leerBorrador<{
+          fActa: string;
+          fTipoId: string;
+          fPrioridad: string;
+          fDireccion: string;
+          fSolicitante: string;
+          fTelefono: string;
+          fEscuadra: string;
+          fDescripcion: string;
+          fLat: number | null;
+          fLon: number | null;
+        }>(DRAFT_EMERGENCIA_KEY)
+      : null;
+
+    setBorradorRestaurado(Boolean(borrador));
+    setFActa(em?.numero_acta ?? borrador?.fActa ?? '');
     setFFecha(em?.fecha_hora ?? nowIso);
-    setFTipoId(em?.tipo_id ? String(em.tipo_id) : '');
-    setFPrioridad(em?.prioridad ?? '');
-    setFDireccion(em?.direccion ?? '');
-    setFSolicitante(em?.solicitante ?? '');
-    setFTelefono(em?.telefono ?? '');
-    setFEscuadra(em?.escuadra ?? '');
-    setFDescripcion(em?.descripcion ?? '');
-    setFLat(em?.latitud ?? null);
-    setFLon(em?.longitud ?? null);
-    setMostrarUbicacion(Boolean(em?.latitud));
+    setFTipoId(em?.tipo_id ? String(em.tipo_id) : (borrador?.fTipoId ?? ''));
+    setFPrioridad(em?.prioridad ?? borrador?.fPrioridad ?? '');
+    setFDireccion(em?.direccion ?? borrador?.fDireccion ?? '');
+    setFSolicitante(em?.solicitante ?? borrador?.fSolicitante ?? '');
+    setFTelefono(em?.telefono ?? borrador?.fTelefono ?? '');
+    setFEscuadra(em?.escuadra ?? borrador?.fEscuadra ?? '');
+    setFDescripcion(em?.descripcion ?? borrador?.fDescripcion ?? '');
+    setFLat(em?.latitud ?? borrador?.fLat ?? null);
+    setFLon(em?.longitud ?? borrador?.fLon ?? null);
+    setMostrarUbicacion(Boolean(em?.latitud ?? borrador?.fLat));
     setRefQuery('');
     setLugares([]);
     setAvisoRef(null);
@@ -343,6 +364,60 @@ export function EmergenciasView() {
   }
 
   useEffect(() => {
+    if (!modalForm || editando) return;
+    const tieneTexto = Boolean(
+      fActa.trim() ||
+        fDireccion.trim() ||
+        fSolicitante.trim() ||
+        fTelefono.trim() ||
+        fDescripcion.trim() ||
+        fTipoId ||
+        fPrioridad,
+    );
+    if (!tieneTexto) return;
+    guardarBorrador(DRAFT_EMERGENCIA_KEY, {
+      fActa,
+      fTipoId,
+      fPrioridad,
+      fDireccion,
+      fSolicitante,
+      fTelefono,
+      fEscuadra,
+      fDescripcion,
+      fLat,
+      fLon,
+    });
+  }, [
+    editando,
+    fActa,
+    fDescripcion,
+    fDireccion,
+    fEscuadra,
+    fLat,
+    fLon,
+    fPrioridad,
+    fSolicitante,
+    fTelefono,
+    fTipoId,
+    modalForm,
+  ]);
+
+  function descartarBorradorActa() {
+    limpiarBorrador(DRAFT_EMERGENCIA_KEY);
+    setBorradorRestaurado(false);
+    setFActa('');
+    setFTipoId('');
+    setFPrioridad('');
+    setFDireccion('');
+    setFSolicitante('');
+    setFTelefono('');
+    setFEscuadra('');
+    setFDescripcion('');
+    setFLat(null);
+    setFLon(null);
+  }
+
+  useEffect(() => {
     if (!dOperadoresAutorizados.some((p) => String(p.id) === dOperadorId)) {
       setDOperadorId('');
     }
@@ -419,6 +494,10 @@ export function EmergenciasView() {
               : null,
         }),
       });
+      if (!editando) {
+        limpiarBorrador(DRAFT_EMERGENCIA_KEY);
+        setBorradorRestaurado(false);
+      }
       setModalForm(false);
       setOkMsg(res.mensaje);
       if (!editando && fFecha.length >= 7) {
@@ -808,8 +887,27 @@ export function EmergenciasView() {
                   ) : (
                     <Copy className="h-3 w-3 text-[#651a21]" />
                   )}
-                  <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar para WhatsApp'}</span>
+                  <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar ficha'}</span>
                 </button>
+                <a
+                  href={urlWhatsappCompartir(
+                    textoFichaWhatsapp({
+                      acta: `Acta ${refActa(seleccionada)}`,
+                      tipo: seleccionada.tipo_nombre || 'Sin clasificar',
+                      prioridad: seleccionada.prioridad,
+                      direccion: seleccionada.direccion,
+                      escuadra: seleccionada.escuadra,
+                      unidades: (seleccionada.salidas ?? []).map((s) => s.unidad_codigo),
+                      latitud: seleccionada.latitud,
+                      longitud: seleccionada.longitud,
+                    }),
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#bde0cb] bg-[#eaf7ef] px-2 py-1 text-[11px] font-bold text-[#1f6b40] hover:bg-[#dbf1e3]"
+                >
+                  <span>Enviar WhatsApp</span>
+                </a>
                 <a
                   href={`/api/emergencias/${seleccionada.id}/acta-pdf`}
                   target="_blank"
@@ -1069,6 +1167,18 @@ export function EmergenciasView() {
       >
         <form id="form-emergencia" onSubmit={guardarActa} className="space-y-4">
           <FeedbackBanner tipo="error" mensaje={formError} />
+          {borradorRestaurado && !editando && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e9d59e] bg-[#fff9e8] px-3 py-2 text-xs text-[#7a5410]">
+              <span>Se restauró automáticamente un borrador guardado localmente durante tu llamada.</span>
+              <button
+                type="button"
+                onClick={descartarBorradorActa}
+                className="font-bold text-[#a31d25] underline"
+              >
+                Descartar borrador
+              </button>
+            </div>
+          )}
 
           {/* Datos inmediatos de llamada */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -27,6 +27,7 @@ import {
 import { ROL_LABELS } from '@/lib/domain/constants';
 import type { Rol, SesionActiva } from '@/lib/domain/types';
 import { CabinaRealtimeControls } from '@/components/layout/CabinaRealtimeBar';
+import { NetworkStatusBanner, PwaInstallButton } from '@/components/layout/PwaOfflineManager';
 import { Modal } from '@/components/ui/Modal';
 
 interface NavItem {
@@ -231,6 +232,7 @@ export function AppShell({
 
       {/* Contenido principal */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <NetworkStatusBanner />
         <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#e2e7eb] bg-white px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -256,8 +258,9 @@ export function AppShell({
               {currentItem?.sectionTitle ?? 'Sistema de gestión'}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {sesion.rol !== 'BOMBERO' && <CabinaRealtimeControls />}
+            <PwaInstallButton />
             <div className="hidden lg:block text-xs text-[#697580] whitespace-nowrap">
               {fechaLarga} · America/Managua
             </div>

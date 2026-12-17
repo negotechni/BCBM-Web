@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC_PATHS = ['/login', '/api/auth/login', '/api/auth/primer-admin', '/api/auth/logout'];
+const PUBLIC_PATHS = ['/login', '/offline', '/api/auth/login', '/api/auth/primer-admin', '/api/auth/logout'];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -10,7 +10,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/images') ||
     pathname === '/favicon.ico' ||
-    pathname === '/icon.png'
+    pathname === '/icon.png' ||
+    pathname === '/manifest.webmanifest' ||
+    pathname === '/sw.js'
   ) {
     return NextResponse.next();
   }

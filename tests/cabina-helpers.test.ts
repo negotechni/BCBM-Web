@@ -9,6 +9,7 @@ import {
   textoFichaWhatsapp,
   urlGoogleMaps,
   urlWaze,
+  urlWhatsappCompartir,
 } from '@/lib/domain/cabina-helpers';
 import { BCBM_ESTACION_CENTRAL } from '@/lib/domain/constants';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
@@ -71,6 +72,8 @@ describe('Helpers operativos de cabina (Fase 1)', () => {
     expect(ficha).toContain('Unidades: M-19, C-02');
     expect(ficha).toContain('Google Maps:');
     expect(ficha).toContain('Waze:');
+    expect(urlWhatsappCompartir(ficha, '505 8888-0000')).toContain('https://wa.me/50588880000?text=');
+    expect(urlWhatsappCompartir(ficha)).toContain('https://wa.me/?text=');
   });
 
   it('incluye Estación BCBM contiguo al MTI, 7 Distritos de Managua y los 20 códigos de hospitales H-1 a H-20', () => {

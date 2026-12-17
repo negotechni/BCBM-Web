@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { mesAnioActualManagua, normalizarTimestamp, rangoMesTimestamp } from '@/lib/domain/datetime';
+import { notificarDespachoUnidad } from '@/lib/notifications/telegram';
 import { exigirSesion } from '@/lib/supabase/auth';
 import { jsonError } from '@/lib/supabase/errors';
 import { consultarSalidas } from '@/lib/supabase/salidas-query';
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
+    const { sesion, supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
     const body = (await request.json()) as {
       otros?: boolean;
       emergencia_id?: number;
@@ -73,6 +74,11 @@ export async function POST(request: Request) {
       p_salida: salidaTs,
     });
     if (error) throw error;
+
+    if (typeof data === 'number') {
+      await notificarDespachoUnidad(data, sesion.id);
+    }
+
     return NextResponse.json({
       id: data,
       mensaje: `Salida #${data} registrada. La unidad está en emergencia.`,

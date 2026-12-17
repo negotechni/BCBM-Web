@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, RefreshCw, Shield, Tags, Flame, Truck } from 'lucide-react';
+import { BellRing, Loader2, RefreshCw, Shield, Tags, Flame, Truck } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { GRUPO_CATALOGO_META, nombreTipoServicio } from '@/lib/domain/constants';
 import type {
@@ -12,9 +12,10 @@ import type {
 } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { NotificacionesConfigPanel } from './NotificacionesConfigPanel';
 import { UnidadesView } from './UnidadesView';
 
-type TabKey = 'catalogos' | 'operadores' | 'emergencias' | 'unidades';
+type TabKey = 'catalogos' | 'operadores' | 'emergencias' | 'unidades' | 'notificaciones';
 
 interface OperadorItem {
   id: number;
@@ -217,6 +218,7 @@ export function ConfiguracionView() {
     { key: 'operadores', label: 'Operadores', icon: Shield },
     { key: 'emergencias', label: 'Tipos de emergencia', icon: Flame },
     { key: 'unidades', label: 'Unidades', icon: Truck },
+    { key: 'notificaciones', label: 'Notificaciones', icon: BellRing },
   ];
 
   return (
@@ -632,6 +634,9 @@ export function ConfiguracionView() {
 
       {/* Tab 4: Unidades embebido */}
       {tab === 'unidades' && <UnidadesView embebida />}
+
+      {/* Tab 5: Notificaciones operativas (Telegram / WhatsApp) */}
+      {tab === 'notificaciones' && <NotificacionesConfigPanel />}
     </div>
   );
 }

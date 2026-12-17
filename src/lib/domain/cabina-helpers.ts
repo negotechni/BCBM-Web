@@ -136,3 +136,10 @@ export function textoFichaWhatsapp(params: {
   }
   return lineas.join('\n');
 }
+
+/** Genera enlace directo wa.me con ficha prellenada para enviar por WhatsApp en 1 clic */
+export function urlWhatsappCompartir(texto: string, telefono?: string | null): string {
+  const limpio = (telefono ?? '').replace(/[^\d]/g, '');
+  const base = limpio ? `https://wa.me/${limpio}` : 'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(texto)}`;
+}

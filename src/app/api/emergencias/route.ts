@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { mesAnioActualManagua, normalizarTimestamp, rangoMesTimestamp } from '@/lib/domain/datetime';
+import { notificarNuevaEmergencia } from '@/lib/notifications/telegram';
 import { exigirSesion } from '@/lib/supabase/auth';
 import { jsonError } from '@/lib/supabase/errors';
 import { consultarSalidas } from '@/lib/supabase/salidas-query';
@@ -113,7 +114,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
+    const { sesion, supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
     const body = (await request.json()) as {
       id?: number | null;
       version?: number;
@@ -164,6 +165,10 @@ export async function POST(request: Request) {
       p_despacho: despachoPayload,
     });
     if (error) throw error;
+
+    if (!body.id && typeof data === 'number') {
+      await notificarNuevaEmergencia(data, sesion.id);
+    }
 
     return NextResponse.json({
       id: data,

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { BellRing, Monitor, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, Monitor, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-react';
 import {
   guardarSonidoSilenciado,
   reproducirAlertaCabina,
@@ -13,10 +13,16 @@ import {
 
 export function CabinaRealtimeControls() {
   const [silenciado, setSilenciado] = useState(false);
+  const [permisoNotif, setPermisoNotif] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('default');
   const [alerta, setAlerta] = useState<NuevaEmergenciaRealtime | null>(null);
 
   useEffect(() => {
     setSilenciado(sonidoEstaSilenciado());
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setPermisoNotif(window.Notification.permission);
+    } else {
+      setPermisoNotif('unsupported');
+    }
   }, []);
 
   const estado = useCabinaRealtime({
@@ -26,9 +32,41 @@ export function CabinaRealtimeControls() {
       if (prio === 'CRITICA' || prio === 'ALTA') {
         setAlerta(em);
         reproducirAlertaCabina(prio === 'CRITICA' ? 'critica' : 'alta');
+        if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+          try {
+            const titulo = `BCBM · Emergencia ${prio} (${em.numero_acta ? `Acta ${em.numero_acta}` : `#${em.id}`})`;
+            const notif = new window.Notification(titulo, {
+              body: `${em.direccion || 'Sin dirección'}${em.escuadra ? ` · Escuadra ${em.escuadra}` : ''}`,
+              icon: '/images/logo-bcbm.png',
+              tag: `bcbm-em-${em.id}`,
+            });
+            notif.onclick = () => {
+              window.focus();
+              notif.close();
+            };
+          } catch {
+            // Navegador móvil sin Notification constructor directo
+          }
+        }
       }
     },
   });
+
+  async function activarNotificacionesEscritorio() {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const res = await window.Notification.requestPermission();
+      setPermisoNotif(res);
+      if (res === 'granted') {
+        new window.Notification('BCBM Cabina · Alertas activadas', {
+          body: 'Recibirás avisos inmediatos ante emergencias Alta o Crítica.',
+          icon: '/images/logo-bcbm.png',
+        });
+      }
+    } catch {
+      // noop
+    }
+  }
 
   function toggleSonido() {
     const nuevo = !silenciado;
@@ -93,6 +131,31 @@ export function CabinaRealtimeControls() {
           )}
           <span className="hidden xl:inline">{silenciado ? 'Silenciado' : 'Sonido'}</span>
         </button>
+
+        {permisoNotif !== 'unsupported' && (
+          <button
+            type="button"
+            onClick={() => void activarNotificacionesEscritorio()}
+            disabled={permisoNotif === 'denied'}
+            title={
+              permisoNotif === 'granted'
+                ? 'Notificaciones de escritorio activas'
+                : permisoNotif === 'denied'
+                  ? 'Notificaciones bloqueadas en el navegador'
+                  : 'Activar notificaciones push de escritorio'
+            }
+            className="bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
+          >
+            {permisoNotif === 'granted' ? (
+              <Bell className="h-3.5 w-3.5 text-[#1f6b40]" />
+            ) : (
+              <BellOff className="h-3.5 w-3.5 text-[#89949e]" />
+            )}
+            <span className="hidden 2xl:inline">
+              {permisoNotif === 'granted' ? 'Avisos ON' : 'Avisos'}
+            </span>
+          </button>
+        )}
 
         <Link
           href="/pantalla"
