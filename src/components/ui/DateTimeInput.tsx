@@ -45,7 +45,7 @@ export function DateTimeInput({
             id={`${id}-hora`}
             type="time"
             step={1}
-            className="bcbm-input w-full sm:w-36"
+            className="bcbm-input w-full sm:w-44"
             value={horaPart.slice(0, 8)}
             disabled={disabled}
             required={required}

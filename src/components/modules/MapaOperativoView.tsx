@@ -51,7 +51,7 @@ const DISTRITOS_LISTA = (
 const MapaLeafletCanvas = dynamic(() => import('./MapaLeafletCanvas'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[540px] items-center justify-center rounded-xl border border-[#d8dfe5] bg-[#f5f7f9] text-sm text-[#697580]">
+    <div className="flex h-[360px] sm:h-[460px] lg:h-[540px] items-center justify-center rounded-xl border border-[#d8dfe5] bg-[#f5f7f9] text-sm text-[#697580]">
       <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#b8242c]" />
       Cargando mapa de Managua por distritos…
     </div>
@@ -402,7 +402,7 @@ export function MapaOperativoView() {
         </div>
 
         <div className="flex flex-col gap-3 lg:col-span-4">
-          <div className="bcbm-card flex max-h-[540px] flex-col overflow-hidden">
+          <div className="bcbm-card flex max-h-[420px] lg:max-h-[540px] flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#e5eaee] bg-[#fafbfc] px-4 py-3">
               <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#20282f]">
                 <Flame className="h-4 w-4 text-[#b8242c]" />
@@ -639,7 +639,7 @@ export function MapaOperativoView() {
 
       {/* Tabla de hidrantes registrados */}
       <div className="bcbm-card p-4">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Droplets className="h-4 w-4 text-[#15803d]" />
             <h2 className="font-display text-base font-bold text-[#20282f]">

@@ -225,10 +225,10 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
 
           {/* 2 gráficos */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="bcbm-card p-5">
+            <div className="bcbm-card min-w-0 p-4 sm:p-5">
               <h3 className="font-display text-lg font-bold text-[#25313b]">Emergencias por día</h3>
               <p className="text-xs text-[#697580]">Actividad de los últimos siete días</p>
-              <div className="mt-4 h-60 w-full">
+              <div className="mt-4 h-56 sm:h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={(datos.emergenciasSemana ?? []).map((d) => ({
@@ -257,18 +257,18 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
               </div>
             </div>
 
-            <div className="bcbm-card p-5">
+            <div className="bcbm-card min-w-0 p-4 sm:p-5">
               <h3 className="font-display text-lg font-bold text-[#25313b]">
                 Disponibilidad de unidades
               </h3>
               <p className="text-xs text-[#697580]">Distribución según su estado actual</p>
               {(datos.estadoUnidades ?? []).length === 0 ? (
-                <div className="flex h-60 items-center justify-center text-sm text-[#697580]">
+                <div className="flex h-56 sm:h-60 items-center justify-center text-sm text-[#697580]">
                   Aún no hay unidades registradas.
                 </div>
               ) : (
                 <div className="mt-4 grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-                  <div className="h-56 w-full">
+                  <div className="h-52 sm:h-56 w-full min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie

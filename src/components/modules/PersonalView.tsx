@@ -215,7 +215,7 @@ export function PersonalView() {
         {/* Listado */}
         <div className="bcbm-card flex flex-col p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[200px]">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[#89949e]" />
               <input
                 type="search"
@@ -229,7 +229,7 @@ export function PersonalView() {
               <>
                 <select
                   aria-label="Filtrar por compañía"
-                  className="bcbm-input w-44"
+                  className="bcbm-input w-full sm:w-44"
                   value={filtroCia}
                   onChange={(e) => setFiltroCia(e.target.value)}
                 >
@@ -242,7 +242,7 @@ export function PersonalView() {
                 </select>
                 <select
                   aria-label="Filtrar por escuadra"
-                  className="bcbm-input w-36"
+                  className="bcbm-input w-full sm:w-36"
                   value={filtroEsc}
                   onChange={(e) => setFiltroEsc(e.target.value)}
                 >

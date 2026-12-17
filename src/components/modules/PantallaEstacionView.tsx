@@ -71,6 +71,7 @@ export function PantallaEstacionView() {
   const [data, setData] = useState<PantallaData | null>(null);
   const [silenciado, setSilenciado] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [soportaFullscreen, setSoportaFullscreen] = useState(false);
   const ahoraMs = useLiveTick(true, 1000);
 
   const cargar = useCallback(async () => {
@@ -84,10 +85,19 @@ export function PantallaEstacionView() {
 
   useEffect(() => {
     setSilenciado(sonidoEstaSilenciado());
+    setSoportaFullscreen(
+      typeof document !== 'undefined' &&
+        Boolean(document.fullscreenEnabled && document.documentElement?.requestFullscreen),
+    );
+    const onFsChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
     void cargar();
     // Respaldo periódico cada 30s adicional a Realtime
     const id = window.setInterval(() => void cargar(), 30000);
-    return () => window.clearInterval(id);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.clearInterval(id);
+    };
   }, [cargar]);
 
   const rtEstado = useCabinaRealtime({
@@ -132,11 +142,11 @@ export function PantallaEstacionView() {
   const dispCount = unidades.filter((u) => u.estado === 'DISPONIBLE').length;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0f1419] text-slate-100">
+    <div className="flex min-h-[100dvh] flex-col bg-[#0f1419] text-slate-100">
       {/* Encabezado institucional TV */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#3a1a20] bg-[#59161c] px-5 py-3.5 shadow-lg">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white p-1.5 shadow">
+      <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-[#3a1a20] bg-[#59161c] px-4 py-3 sm:px-5 sm:py-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-lg">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow">
             <Image
               src="/images/logo-bcbm.png"
               alt="BCBM"
@@ -146,34 +156,34 @@ export function PantallaEstacionView() {
               priority
             />
           </div>
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#edc773]">
+          <div className="min-w-0">
+            <div className="truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.18em] text-[#edc773]">
               BENEMÉRITO CUERPO DE BOMBEROS DE MANAGUA
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-wide text-white">
+            <h1 className="font-display text-lg sm:text-2xl font-bold tracking-wide text-white">
               TABLERO DE CABINA EN VIVO
             </h1>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {data?.turnoActivo ? (
-            <div className="rounded-lg border border-[#2f7c50] bg-[#163a27] px-3.5 py-1.5 text-xs">
+            <div className="rounded-lg border border-[#2f7c50] bg-[#163a27] px-3 py-1.5 text-xs">
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#8be0ae]">
                 GUARDIA ACTIVA
               </div>
-              <div className="font-display text-base font-bold text-white">
+              <div className="font-display text-sm sm:text-base font-bold text-white">
                 Escuadra {data.turnoActivo.escuadra} · {data.turnoActivo.presentesCount} presentes
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-[#8c6b22] bg-[#3b2c0d] px-3.5 py-1.5 text-xs text-[#f5d482]">
+            <div className="rounded-lg border border-[#8c6b22] bg-[#3b2c0d] px-3 py-1.5 text-xs text-[#f5d482]">
               Sin guardia iniciada
             </div>
           )}
 
-          <div className="rounded-lg bg-[#3b0e12] px-4 py-1.5 text-right border border-[#843b40]">
-            <div className="font-mono text-2xl font-bold tracking-wider text-white">{horaActual}</div>
+          <div className="rounded-lg bg-[#3b0e12] px-3 sm:px-4 py-1.5 text-right border border-[#843b40]">
+            <div className="font-mono text-xl sm:text-2xl font-bold tracking-wider text-white">{horaActual}</div>
             <div className="text-[10px] uppercase tracking-wider text-[#e0bfc2]">
               {fechaCompletaManagua()} · Managua
             </div>
@@ -195,18 +205,22 @@ export function PantallaEstacionView() {
             onClick={toggleSonido}
             className="rounded-md border border-[#843b40] bg-[#6d1f26] p-2 text-white hover:bg-[#842932]"
             title={silenciado ? 'Activar sonido' : 'Silenciar sonido'}
+            aria-label={silenciado ? 'Activar sonido' : 'Silenciar sonido'}
           >
             {silenciado ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
 
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="rounded-md border border-[#843b40] bg-[#6d1f26] p-2 text-white hover:bg-[#842932]"
-            title="Pantalla completa"
-          >
-            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
+          {soportaFullscreen && (
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="rounded-md border border-[#843b40] bg-[#6d1f26] p-2 text-white hover:bg-[#842932]"
+              title="Pantalla completa"
+              aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            >
+              {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+          )}
 
           <Link
             href="/"
@@ -219,7 +233,7 @@ export function PantallaEstacionView() {
       </header>
 
       {/* Cuerpo principal en 2 columnas de alto contraste */}
-      <main className="grid flex-1 grid-cols-1 gap-5 p-5 lg:grid-cols-12">
+      <main className="grid flex-1 grid-cols-1 gap-4 sm:gap-5 p-3 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:grid-cols-12">
         {/* Emergencias activas */}
         <section className="flex flex-col rounded-xl border border-slate-800 bg-[#161d24] p-4 lg:col-span-5">
           <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2.5">

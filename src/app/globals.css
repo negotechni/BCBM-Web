@@ -29,6 +29,17 @@
     color: var(--bcbm-ink);
     font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
   }
 
   h1,
@@ -189,6 +200,52 @@
 
 .bcbm-table tbody tr.bcbm-row-selected td {
   color: #642128;
+}
+
+/* Scroll táctil suave en tablas y contenedores horizontales (iOS / Android) */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* Popups de Leaflet siempre contenidos en pantallas móviles estrechas */
+.leaflet-popup-content-wrapper {
+  max-width: min(84vw, 310px);
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Ergonomía táctil y prevención de auto-zoom en iOS Safari / iPadOS */
+@media (max-width: 767px) {
+  .bcbm-input,
+  input.bcbm-input,
+  select.bcbm-input,
+  textarea.bcbm-input {
+    font-size: 16px !important;
+    min-height: 42px;
+  }
+
+  .bcbm-btn {
+    min-height: 40px;
+  }
+
+  .bcbm-table thead th,
+  .bcbm-table tbody td {
+    padding: 0.55rem 0.6rem;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .bcbm-input,
+  input.bcbm-input,
+  select.bcbm-input,
+  textarea.bcbm-input {
+    font-size: 16px !important;
+  }
 }
 
 @media print {

@@ -225,7 +225,7 @@ export function UnidadesView({ embebida = false }: { embebida?: boolean }) {
         {/* Izquierda: Listado de unidades */}
         <div className="bcbm-card flex flex-col p-4">
           <div className="mb-3 flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[200px]">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[#89949e]" />
               <input
                 type="search"

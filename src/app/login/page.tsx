@@ -95,7 +95,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row bg-white">
+    <div className="flex min-h-[100dvh] flex-col lg:flex-row bg-white">
       {/* Panel institucional izquierdo (visible en escritorio) */}
       <section className="hidden lg:flex lg:w-[460px] xl:w-[520px] shrink-0 flex-col justify-between bg-[#751b24] px-11 py-10 text-white">
         <div className="text-[11px] font-bold tracking-[0.12em] text-[#edc773]">
@@ -139,7 +139,7 @@ export default function LoginPage() {
       </section>
 
       {/* Formulario de acceso */}
-      <section className="flex flex-1 items-center justify-center bg-[#fcfdfd] px-5 py-10 sm:px-10">
+      <section className="flex flex-1 items-center justify-center bg-[#fcfdfd] px-5 py-8 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-10">
         <div className="w-full max-w-[420px] space-y-6">
           {/* Cabecera compacta móvil/tablet */}
           <div className="flex flex-col items-center text-center lg:hidden">
@@ -175,7 +175,7 @@ export default function LoginPage() {
                 id="login-usuario"
                 type="text"
                 autoComplete="username"
-                className="bcbm-input py-3 text-sm"
+                className="bcbm-input py-3 text-base sm:text-sm"
                 placeholder="Escribe tu usuario"
                 value={username}
                 onChange={(e) => {
@@ -195,7 +195,7 @@ export default function LoginPage() {
                 id="login-clave"
                 type="password"
                 autoComplete="current-password"
-                className="bcbm-input py-3 text-sm"
+                className="bcbm-input py-3 text-base sm:text-sm"
                 placeholder="Escribe tu contraseña"
                 value={password}
                 onChange={(e) => {

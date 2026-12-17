@@ -155,7 +155,20 @@ export default function MapaLeafletCanvas({
     distritosGroupRef.current = distGroup;
     markersGroupRef.current = markerGroup;
 
+    // Recalcular tamaño de Leaflet ante cambios de orientación o colapso de barra lateral
+    const containerEl = containerRef.current;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false });
+          })
+        : null;
+    if (resizeObserver && containerEl) {
+      resizeObserver.observe(containerEl);
+    }
+
     return () => {
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       distritosGroupRef.current = null;
@@ -362,7 +375,7 @@ export default function MapaLeafletCanvas({
   return (
     <div
       ref={containerRef}
-      className="h-[540px] w-full rounded-xl border border-[#d8dfe5] bg-[#eef2f5] z-0"
+      className="h-[360px] sm:h-[460px] lg:h-[540px] w-full rounded-xl border border-[#d8dfe5] bg-[#eef2f5] z-0"
       aria-label="Mapa operativo interactivo de Managua por distritos"
     />
   );

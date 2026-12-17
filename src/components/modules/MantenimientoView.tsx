@@ -161,7 +161,7 @@ export function MantenimientoView() {
 
       {/* Selector de equipo */}
       <div className="bcbm-card flex flex-wrap items-end gap-3 p-4">
-        <div className="flex-1 min-w-[240px]">
+        <div className="w-full sm:flex-1 min-w-0 sm:min-w-[220px]">
           <label htmlFor="mant-eq" className="bcbm-label">
             Equipo seleccionado
           </label>
@@ -186,7 +186,7 @@ export function MantenimientoView() {
           type="button"
           onClick={() => cargar(equipoId)}
           disabled={!equipoId || loading}
-          className="bcbm-btn bcbm-btn-primary"
+          className="bcbm-btn bcbm-btn-primary w-full sm:w-auto"
         >
           Consultar historial
         </button>

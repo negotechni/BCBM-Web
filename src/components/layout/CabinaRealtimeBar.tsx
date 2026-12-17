@@ -144,7 +144,12 @@ export function CabinaRealtimeControls() {
                   ? 'Notificaciones bloqueadas en el navegador'
                   : 'Activar notificaciones push de escritorio'
             }
-            className="bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
+            aria-label={
+              permisoNotif === 'granted'
+                ? 'Notificaciones activas'
+                : 'Activar notificaciones de escritorio'
+            }
+            className="hidden sm:inline-flex bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
           >
             {permisoNotif === 'granted' ? (
               <Bell className="h-3.5 w-3.5 text-[#1f6b40]" />
@@ -160,7 +165,7 @@ export function CabinaRealtimeControls() {
         <Link
           href="/pantalla"
           title="Abrir modo Pantalla de Estación (TV en vivo)"
-          className="bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
+          className="hidden sm:inline-flex bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
         >
           <Monitor className="h-3.5 w-3.5 text-[#651a21]" />
           <span className="hidden xl:inline">Pantalla TV</span>
@@ -171,7 +176,7 @@ export function CabinaRealtimeControls() {
       {alerta && (
         <div
           role="alert"
-          className="fixed bottom-4 right-4 z-50 w-[min(92vw,420px)] rounded-xl border-2 border-[#b8242c] bg-[#651a21] p-4 text-white shadow-2xl"
+          className="fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 sm:w-[min(92vw,420px)] rounded-xl border-2 border-[#b8242c] bg-[#651a21] p-4 text-white shadow-2xl"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">

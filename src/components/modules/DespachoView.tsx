@@ -441,7 +441,7 @@ export function DespachoView({
       {!actaFija && (
         <div className="bcbm-card p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="w-36">
+            <div className="w-[calc(60%-6px)] sm:w-36">
               <label htmlFor="desp-mes" className="bcbm-label">
                 Mes
               </label>
@@ -459,7 +459,7 @@ export function DespachoView({
                 ))}
               </select>
             </div>
-            <div className="w-24">
+            <div className="w-[calc(40%-6px)] sm:w-24">
               <label htmlFor="desp-anio" className="bcbm-label">
                 Año
               </label>
@@ -474,7 +474,7 @@ export function DespachoView({
                 onChange={(e) => setAnio(Number(e.target.value))}
               />
             </div>
-            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[#d8dfe5] bg-[#f8f9fb] px-3 py-2 text-xs font-semibold text-[#34414c]">
+            <label className="flex w-full sm:w-auto cursor-pointer items-center gap-2 rounded-md border border-[#d8dfe5] bg-[#f8f9fb] px-3 py-2 text-xs font-semibold text-[#34414c]">
               <input
                 type="checkbox"
                 checked={soloActivas}
@@ -483,7 +483,7 @@ export function DespachoView({
               />
               <span>Unidades fuera (todos los meses)</span>
             </label>
-            <div className="relative flex-1 min-w-[210px]">
+            <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[200px]">
               <label htmlFor="desp-buscar" className="bcbm-label">
                 Buscar en resultados
               </label>

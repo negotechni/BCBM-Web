@@ -331,7 +331,7 @@ export function GuardiaView() {
         <div className="space-y-3">
           <div className="bcbm-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[200px]">
                 <label htmlFor="guardia-buscar" className="bcbm-label">
                   Buscar bombero
                 </label>
@@ -347,7 +347,7 @@ export function GuardiaView() {
                   />
                 </div>
               </div>
-              <div className="w-40">
+              <div className="w-[calc(50%-6px)] sm:w-40">
                 <label htmlFor="guardia-esc" className="bcbm-label">
                   Escuadra
                 </label>
@@ -362,7 +362,7 @@ export function GuardiaView() {
                   <option value="B">Escuadra B</option>
                 </select>
               </div>
-              <div className="w-44">
+              <div className="w-[calc(50%-6px)] sm:w-44">
                 <label htmlFor="guardia-est" className="bcbm-label">
                   Asistencia
                 </label>

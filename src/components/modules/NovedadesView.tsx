@@ -314,7 +314,7 @@ export function NovedadesView() {
           {/* Listado */}
           <div className="bcbm-card space-y-3 p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[200px]">
                 <label htmlFor="nov-buscar" className="bcbm-label">
                   Buscar anotación
                 </label>
@@ -330,7 +330,7 @@ export function NovedadesView() {
                   />
                 </div>
               </div>
-              <div className="w-48">
+              <div className="w-full sm:w-48">
                 <label htmlFor="nov-fcat" className="bcbm-label">
                   Categoría
                 </label>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Download,
+  ExternalLink,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -245,7 +246,7 @@ export function ReportesView() {
         <div className="space-y-4">
           <div className="no-print bcbm-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="rc-desde" className="bcbm-label">
                   Desde
                 </label>
@@ -257,7 +258,7 @@ export function ReportesView() {
                   onChange={(e) => setDesde(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="rc-hasta" className="bcbm-label">
                   Hasta
                 </label>
@@ -269,13 +270,13 @@ export function ReportesView() {
                   onChange={(e) => setHasta(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-full sm:w-44">
                 <label htmlFor="rc-sec" className="bcbm-label">
                   Reporte visible
                 </label>
                 <select
                   id="rc-sec"
-                  className="bcbm-input w-44"
+                  className="bcbm-input"
                   value={cabinaSeccion}
                   onChange={(e) =>
                     setCabinaSeccion(e.target.value as 'Unidades' | 'Emergencias' | 'Personal')
@@ -290,12 +291,12 @@ export function ReportesView() {
                 type="button"
                 onClick={cargarCabina}
                 disabled={cabinaLoading}
-                className="bcbm-btn bcbm-btn-primary"
+                className="bcbm-btn bcbm-btn-primary w-full sm:w-auto"
               >
                 <RefreshCw className={`h-4 w-4 ${cabinaLoading ? 'animate-spin' : ''}`} />
                 <span>Consultar</span>
               </button>
-              <div className="ml-auto flex flex-wrap gap-2">
+              <div className="flex w-full sm:w-auto sm:ml-auto flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -417,7 +418,7 @@ export function ReportesView() {
         <div className="space-y-4">
           <div className="no-print bcbm-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="re-desde" className="bcbm-label">
                   Desde
                 </label>
@@ -429,7 +430,7 @@ export function ReportesView() {
                   onChange={(e) => setDesde(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="re-hasta" className="bcbm-label">
                   Hasta
                 </label>
@@ -441,13 +442,13 @@ export function ReportesView() {
                   onChange={(e) => setHasta(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-full sm:w-44">
                 <label htmlFor="re-tipo" className="bcbm-label">
                   Tipo
                 </label>
                 <select
                   id="re-tipo"
-                  className="bcbm-input w-44"
+                  className="bcbm-input"
                   value={emTipoId}
                   onChange={(e) => setEmTipoId(e.target.value)}
                 >
@@ -459,13 +460,13 @@ export function ReportesView() {
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-32">
                 <label htmlFor="re-prio" className="bcbm-label">
                   Prioridad
                 </label>
                 <select
                   id="re-prio"
-                  className="bcbm-input w-32"
+                  className="bcbm-input"
                   value={emPrioridad}
                   onChange={(e) => setEmPrioridad(e.target.value)}
                 >
@@ -477,13 +478,13 @@ export function ReportesView() {
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-36">
                 <label htmlFor="re-est" className="bcbm-label">
                   Estado
                 </label>
                 <select
                   id="re-est"
-                  className="bcbm-input w-36"
+                  className="bcbm-input"
                   value={emEstado}
                   onChange={(e) => setEmEstado(e.target.value)}
                 >
@@ -497,12 +498,12 @@ export function ReportesView() {
                 type="button"
                 onClick={cargarEmergencias}
                 disabled={emLoading}
-                className="bcbm-btn bcbm-btn-primary"
+                className="bcbm-btn bcbm-btn-primary w-full sm:w-auto"
               >
                 <RefreshCw className={`h-4 w-4 ${emLoading ? 'animate-spin' : ''}`} />
                 <span>Consultar</span>
               </button>
-              <div className="ml-auto flex flex-wrap gap-2">
+              <div className="flex w-full sm:w-auto sm:ml-auto flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -643,7 +644,7 @@ export function ReportesView() {
         <div className="space-y-4">
           <div className="no-print bcbm-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="req-desde" className="bcbm-label">
                   Mantenimiento desde
                 </label>
@@ -655,7 +656,7 @@ export function ReportesView() {
                   onChange={(e) => setEqDesde(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="req-hasta" className="bcbm-label">
                   Hasta
                 </label>
@@ -671,12 +672,12 @@ export function ReportesView() {
                 type="button"
                 onClick={cargarEquipos}
                 disabled={eqLoading}
-                className="bcbm-btn bcbm-btn-primary"
+                className="bcbm-btn bcbm-btn-primary w-full sm:w-auto"
               >
                 <RefreshCw className={`h-4 w-4 ${eqLoading ? 'animate-spin' : ''}`} />
                 <span>Consultar</span>
               </button>
-              <div className="ml-auto flex flex-wrap gap-2">
+              <div className="flex w-full sm:w-auto sm:ml-auto flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -890,7 +891,7 @@ export function ReportesView() {
         <div className="space-y-4">
           <div className="no-print bcbm-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="rp-desde" className="bcbm-label">
                   Desde
                 </label>
@@ -902,7 +903,7 @@ export function ReportesView() {
                   onChange={(e) => setDesde(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="w-[calc(50%-6px)] sm:w-auto">
                 <label htmlFor="rp-hasta" className="bcbm-label">
                   Hasta
                 </label>
@@ -918,12 +919,12 @@ export function ReportesView() {
                 type="button"
                 onClick={cargarPersonal}
                 disabled={perLoading}
-                className="bcbm-btn bcbm-btn-primary"
+                className="bcbm-btn bcbm-btn-primary w-full sm:w-auto"
               >
                 <RefreshCw className={`h-4 w-4 ${perLoading ? 'animate-spin' : ''}`} />
                 <span>Consultar</span>
               </button>
-              <div className="ml-auto flex flex-wrap gap-2">
+              <div className="flex w-full sm:w-auto sm:ml-auto flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -1041,12 +1042,29 @@ export function ReportesView() {
         }
       >
         {previewModal && (
-          <div className="h-[70vh] w-full overflow-hidden rounded-lg border border-[#dce2e8] bg-[#f5f7f9]">
-            <iframe
-              title={previewModal.titulo}
-              src={previewModal.pdfUrl}
-              className="h-full w-full"
-            />
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dce5ef] bg-[#f4f8fc] px-3 py-2 text-xs text-[#34414c]">
+              <span>
+                En teléfonos y iPad puedes abrir el documento en pantalla completa para desplazar todas
+                las páginas cómodamente.
+              </span>
+              <a
+                href={previewModal.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bcbm-btn bcbm-btn-secondary py-1.5 text-xs"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Abrir PDF en nueva pestaña</span>
+              </a>
+            </div>
+            <div className="h-[60dvh] sm:h-[70dvh] w-full overflow-hidden rounded-lg border border-[#dce2e8] bg-[#f5f7f9]">
+              <iframe
+                title={previewModal.titulo}
+                src={previewModal.pdfUrl}
+                className="h-full w-full"
+              />
+            </div>
           </div>
         )}
       </Modal>

@@ -803,7 +803,7 @@ export function EmergenciasView() {
               ))}
             </select>
           </div>
-          <div className="flex items-end gap-2">
+          <div className="col-span-2 sm:col-span-3 lg:col-span-1 flex items-end gap-2">
             <button
               type="button"
               onClick={() => void cargar()}

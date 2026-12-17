@@ -269,7 +269,7 @@ export function ConfiguracionView() {
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.3fr_1fr]">
           <div className="bcbm-card p-4 space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex-1 min-w-[220px]">
+              <div className="w-full sm:flex-1 min-w-0 sm:min-w-[220px]">
                 <label htmlFor="cfg-grupo" className="bcbm-label">
                   Grupo de catálogo
                 </label>
