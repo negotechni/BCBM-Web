@@ -7,6 +7,7 @@ import { ESTADO_EQUIPO_LABELS } from '@/lib/domain/constants';
 import { formatearFecha, hoyManagua } from '@/lib/domain/datetime';
 import type { EquipoRow, MantenimientoRow, Rol } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
+import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 
 interface AlertaMant {
@@ -258,6 +259,15 @@ export function MantenimientoView() {
                 : 'Selecciona una fila del historial para leer el detalle completo.'}
             </p>
           </div>
+
+          {selectedMant && (
+            <EvidenciasPanel
+              key={`mant-ev-${selectedMant.id}`}
+              entidad="MANTENIMIENTO"
+              entidadId={selectedMant.id}
+              puedeSubir={esAdmin}
+            />
+          )}
         </div>
 
         {/* Registrar mantenimiento (ADMIN) */}

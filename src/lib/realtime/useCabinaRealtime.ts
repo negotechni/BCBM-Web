@@ -10,7 +10,10 @@ export type TablaRealtime =
   | 'bombero'
   | 'turno_guardia'
   | 'turno_asistencia'
-  | 'hidrante';
+  | 'hidrante'
+  | 'libro_novedad'
+  | 'relevo_turno'
+  | 'bitacora_unidad';
 
 export type EstadoRealtime = 'CONECTADO' | 'CONECTANDO' | 'DESCONECTADO';
 

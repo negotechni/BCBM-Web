@@ -6,9 +6,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   ClipboardCheck,
   ClipboardList,
   Flame,
+  History,
   Home,
   LogOut,
   MapPin,
@@ -57,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/despacho', label: 'Despacho y movimientos', sectionTitle: 'Despacho y movimientos', icon: Radio, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/servicios', label: 'Otros servicios', sectionTitle: 'Otros servicios del mes', icon: ClipboardList, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/guardia', label: 'Guardia y turno', sectionTitle: 'Control de guardia y pase de lista', icon: ClipboardCheck, roles: ['ADMIN', 'DESPACHADOR'] },
+      { href: '/novedades', label: 'Novedades y relevos', sectionTitle: 'Libro de novedades y relevo de turno', icon: BookOpen, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/mapa', label: 'Mapa operativo', sectionTitle: 'Mapa operativo e hidrantes', icon: MapPin, roles: ['ADMIN', 'DESPACHADOR'] },
       { href: '/reportes', label: 'Reportes de cabina', sectionTitle: 'Reportes de cabina', icon: BarChart3, roles: ['ADMIN', 'DESPACHADOR'] },
     ],
@@ -77,6 +80,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/usuarios', label: 'Usuarios', sectionTitle: 'Usuarios y acceso', icon: ShieldCheck, roles: ['ADMIN'] },
       { href: '/configuracion', label: 'Configuración', sectionTitle: 'Configuración general', icon: Settings, roles: ['ADMIN'] },
+      { href: '/auditoria', label: 'Auditoría', sectionTitle: 'Auditoría inmutable del sistema', icon: History, roles: ['ADMIN'] },
     ],
   },
 ];

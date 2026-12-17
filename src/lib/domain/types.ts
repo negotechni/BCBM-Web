@@ -80,6 +80,18 @@ export interface EmergenciaRow {
   resultado: ResultadoEmergencia | null;
   latitud: number | null;
   longitud: number | null;
+  afectado_nombre?: string | null;
+  afectado_cedula?: string | null;
+  personas_atendidas?: number;
+  personas_lesionadas?: number;
+  personas_evacuadas?: number;
+  personas_fallecidas?: number;
+  hospital_codigo?: string | null;
+  hospital_detalle?: string | null;
+  causa_probable?: string | null;
+  danos_estimados?: string | null;
+  instituciones_apoyo?: string | null;
+  jefe_turno_nombre?: string | null;
   salidas?: SalidaView[];
   asignaciones_legadas?: AsignacionLegadaRow[];
 }
@@ -203,6 +215,99 @@ export interface HidranteRow {
   longitud: number;
   observacion: string | null;
   actualizado_en: string;
+}
+
+export interface EvidenciaRow {
+  id: number;
+  entidad: 'EMERGENCIA' | 'MANTENIMIENTO';
+  entidad_id: number;
+  nombre_archivo: string;
+  mime_type: string;
+  tamano_bytes: number;
+  descripcion: string | null;
+  subido_por: number;
+  subido_por_username: string;
+  subido_en: string;
+  signed_url: string | null;
+}
+
+export type CategoriaNovedad =
+  | 'LLAMADA_INFORMATIVA'
+  | 'FALSA_LLAMADA'
+  | 'PRUEBA_RADIO'
+  | 'HIDRANTE'
+  | 'NOVEDAD_ESTACION'
+  | 'OTRO';
+
+export type PrioridadNovedad = 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
+
+export interface LibroNovedadRow {
+  id: number;
+  fecha_hora: string;
+  categoria: CategoriaNovedad;
+  prioridad: PrioridadNovedad;
+  resumen: string;
+  detalle: string | null;
+  escuadra: 'A' | 'B' | null;
+  registrado_por_username: string;
+}
+
+export interface ChecklistItem {
+  item: string;
+  ok: boolean;
+  nota?: string;
+}
+
+export interface RelevoTurnoRow {
+  id: number;
+  fecha_hora: string;
+  escuadra_saliente: 'A' | 'B';
+  escuadra_entrante: 'A' | 'B';
+  entrega_nombre: string;
+  recibe_nombre: string;
+  actas_abiertas: number;
+  unidades_operativas: number;
+  checklist_json: ChecklistItem[];
+  novedades: string | null;
+  registrado_por_username: string;
+}
+
+export type TipoBitacoraUnidad =
+  | 'COMBUSTIBLE'
+  | 'MANTENIMIENTO'
+  | 'FALLA_MECANICA'
+  | 'CHECKLIST_DIARIO';
+
+export interface BitacoraUnidadRow {
+  id: number;
+  unidad_id: number;
+  unidad_codigo?: string;
+  fecha_hora: string;
+  tipo: TipoBitacoraUnidad;
+  kilometraje: number | null;
+  horas_bomba: number | null;
+  litros_combustible: number | null;
+  costo_cordobas: number | null;
+  nivel_agua_pct: number | null;
+  nivel_combustible_pct: number | null;
+  checklist_json: ChecklistItem[] | null;
+  descripcion: string;
+  proximo_servicio_fecha: string | null;
+  proximo_servicio_km: number | null;
+  registrado_por_username: string;
+}
+
+export interface AuditLogRow {
+  id: number;
+  fecha_hora: string;
+  tabla: string;
+  accion: 'INSERT' | 'UPDATE' | 'DELETE';
+  registro_id: string | null;
+  actor_usuario_id: number | null;
+  actor_username: string | null;
+  actor_rol: string | null;
+  datos_anteriores: Record<string, unknown> | null;
+  datos_nuevos: Record<string, unknown> | null;
 }
 
 export interface DespachoCatalogos {

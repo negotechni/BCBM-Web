@@ -19,7 +19,9 @@ export async function GET(
         .select(
           `id, version, tipo_id, direccion, descripcion, prioridad, estado, fecha_hora, fecha_cierre,
            registrado_por, numero_acta, escuadra, solicitante, telefono, descripcion_final, resultado,
-           latitud, longitud,
+           latitud, longitud, afectado_nombre, afectado_cedula, personas_atendidas, personas_lesionadas,
+           personas_evacuadas, personas_fallecidas, hospital_codigo, hospital_detalle, causa_probable,
+           danos_estimados, instituciones_apoyo, jefe_turno_nombre,
            tipo:tipo_id(nombre),
            usuario:registrado_por(username)`,
         )

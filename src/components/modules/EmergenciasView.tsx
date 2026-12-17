@@ -9,6 +9,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  FileDown,
   Loader2,
   MapPin,
   MapPinCheck,
@@ -57,6 +58,8 @@ import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
+import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
+import { DatosActaPanel } from './DatosActaPanel';
 import { DespachoView } from './DespachoView';
 
 function tonoEstadoEmergencia(e: EstadoEmergenciaDb): 'warning' | 'ok' | 'neutral' {
@@ -807,6 +810,15 @@ export function EmergenciasView() {
                   )}
                   <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar para WhatsApp'}</span>
                 </button>
+                <a
+                  href={`/api/emergencias/${seleccionada.id}/acta-pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#651a21] hover:bg-[#fdf2f3]"
+                >
+                  <FileDown className="h-3 w-3" />
+                  <span>Acta Oficial PDF</span>
+                </a>
                 {seleccionada.latitud !== null && seleccionada.longitud !== null && (
                   <>
                     <a
@@ -1616,6 +1628,19 @@ export function EmergenciasView() {
                 </ul>
               </div>
             )}
+
+            {/* Datos técnicos/legales + Acta Oficial PDF */}
+            <DatosActaPanel
+              key={`datos-${detalleActa.id}-${detalleActa.version}`}
+              acta={detalleActa}
+              onSaved={() => {
+                void cargar(true);
+                void abrirDetalle(detalleActa.id);
+              }}
+            />
+
+            {/* Evidencias fotográficas y documentos adjuntos */}
+            <EvidenciasPanel entidad="EMERGENCIA" entidadId={detalleActa.id} puedeSubir />
 
             {/* Despachos / salidas integrados para esta acta */}
             <DespachoView

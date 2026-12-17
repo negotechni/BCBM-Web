@@ -12,6 +12,7 @@ import {
 import type { DotacionRow, EquipoRow, Rol, UnidadRow } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { BitacoraUnidadPanel } from './BitacoraUnidadPanel';
 
 export function UnidadesView({ embebida = false }: { embebida?: boolean }) {
   const [rol, setRol] = useState<Rol>('BOMBERO');
@@ -518,6 +519,16 @@ export function UnidadesView({ embebida = false }: { embebida?: boolean }) {
               </div>
             )}
           </div>
+
+          {/* Bitácora vehicular: combustible, kilometraje, fallas y checklist diario */}
+          {seleccionada && (
+            <BitacoraUnidadPanel
+              key={`bit-${seleccionada.id}`}
+              unidadId={seleccionada.id}
+              unidadCodigo={seleccionada.codigo}
+              puedeRegistrar={rol === 'ADMIN' || rol === 'DESPACHADOR'}
+            />
+          )}
         </div>
       </div>
     </div>
