@@ -192,10 +192,11 @@ export const ESTADO_HIDRANTE_LABELS: Record<
   FUERA_DE_SERVICIO: 'Fuera de servicio',
 };
 
-/** Coordenadas de referencia de la Estación Central del BCBM en Managua */
+/** Coordenadas exactas de la Estación Central del BCBM (contiguo al MTI, Managua) */
 export const BCBM_ESTACION_CENTRAL = {
   nombre: 'Estación Central BCBM',
-  direccion: 'Managua, Nicaragua',
-  latitud: 12.1364,
-  longitud: -86.2514,
+  direccion: 'Contiguo al MTI, Managua, Nicaragua',
+  distrito: 'Distrito II',
+  latitud: 12.150787,
+  longitud: -86.283996,
 } as const;

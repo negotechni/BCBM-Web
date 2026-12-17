@@ -3,17 +3,20 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   Check,
   Compass,
   Copy,
   Droplets,
   ExternalLink,
   Flame,
+  Layers,
   Loader2,
   MapPin,
   Navigation,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
@@ -27,22 +30,29 @@ import {
   BCBM_ESTACION_CENTRAL,
   ESTADO_EMERGENCIA_LABELS,
   ESTADO_HIDRANTE_LABELS,
+  normalizarBusqueda,
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
 import { formatearFechaHora } from '@/lib/domain/datetime';
+import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
+import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
 import type { EstadoHidrante, HidranteRow } from '@/lib/domain/types';
 import { useCabinaRealtime } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
-import type { MapaEmergenciaItem } from './MapaLeafletCanvas';
+import type { DistritoProps, MapaEmergenciaItem } from './MapaLeafletCanvas';
+
+const DISTRITOS_LISTA = (
+  managuaDistritosRaw as unknown as { features: { properties: DistritoProps }[] }
+).features.map((f) => f.properties);
 
 const MapaLeafletCanvas = dynamic(() => import('./MapaLeafletCanvas'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[520px] items-center justify-center rounded-xl border border-[#d8dfe5] bg-[#f5f7f9] text-sm text-[#697580]">
+    <div className="flex h-[540px] items-center justify-center rounded-xl border border-[#d8dfe5] bg-[#f5f7f9] text-sm text-[#697580]">
       <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#b8242c]" />
-      Cargando mapa de Managua…
+      Cargando mapa de Managua por distritos…
     </div>
   ),
 });
@@ -55,11 +65,19 @@ export function MapaOperativoView() {
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
   const [incluirCerradas, setIncluirCerradas] = useState(false);
+  const [mostrarDistritos, setMostrarDistritos] = useState(true);
+  const [mostrarHospitales, setMostrarHospitales] = useState(true);
   const [mostrarHidrantes, setMostrarHidrantes] = useState(true);
   const [mostrarEstacion, setMostrarEstacion] = useState(true);
   const [modoMarcarHidrante, setModoMarcarHidrante] = useState(false);
-  const [focusCoord, setFocusCoord] = useState<{ lat: number; lon: number; key: number } | null>(null);
+  const [focusCoord, setFocusCoord] = useState<{
+    lat: number;
+    lon: number;
+    zoom?: number;
+    key: number;
+  } | null>(null);
   const [copiadoId, setCopiadoId] = useState<number | null>(null);
+  const [buscarHospital, setBuscarHospital] = useState('');
 
   // Modal hidrante
   const [modalHidrante, setModalHidrante] = useState(false);
@@ -74,7 +92,6 @@ export function MapaOperativoView() {
   const [hSaving, setHSaving] = useState(false);
   const [hError, setHError] = useState<string | null>(null);
 
-  // Asistente rápido de referencia nicaragüense dentro del modal hidrante
   const [nicPunto, setNicPunto] = useState('');
   const [nicCuadras, setNicCuadras] = useState('1 cuadra');
   const [nicRumbo, setNicRumbo] = useState('al lago');
@@ -200,6 +217,17 @@ export function MapaOperativoView() {
     () => hidrantes.filter((h) => h.estado === 'OPERATIVO').length,
     [hidrantes],
   );
+  const hospitalesConGps = useMemo(
+    () => HOSPITALES_MANAGUA.filter((h) => h.latitud !== null && h.longitud !== null).length,
+    [],
+  );
+  const hospitalesFiltrados = useMemo(() => {
+    const q = normalizarBusqueda(buscarHospital);
+    if (!q) return HOSPITALES_MANAGUA;
+    return HOSPITALES_MANAGUA.filter((h) =>
+      normalizarBusqueda(`${h.codigo} ${h.nombre} ${h.distrito ?? ''} ${h.nota ?? ''}`).includes(q),
+    );
+  }, [buscarHospital]);
 
   return (
     <div className="space-y-4">
@@ -207,21 +235,37 @@ export function MapaOperativoView() {
         <div>
           <div className="text-[10px] font-bold tracking-wider text-[#a6232a]">GEOLOCALIZACIÓN DE CABINA</div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20282f]">
-            Mapa operativo e hidrantes
+            Mapa operativo de Managua
           </h1>
           <p className="text-xs sm:text-sm text-[#697580]">
-            Visualiza emergencias activas, hidrantes en Managua y comparte rutas directas por Google Maps,
-            Waze o WhatsApp.
+            División oficial por Distritos I–VII, Estación Central BCBM (contiguo al MTI), hospitales con
+            código radial (H-1 a H-20), hidrantes y emergencias en tiempo real.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setFocusCoord({
+                lat: BCBM_ESTACION_CENTRAL.latitud,
+                lon: BCBM_ESTACION_CENTRAL.longitud,
+                zoom: 16,
+                key: Date.now(),
+              })
+            }
+            className="bcbm-btn bcbm-btn-secondary"
+            title="Centrar en Estación Central BCBM contiguo al MTI"
+          >
+            <MapPin className="h-4 w-4 text-[#651a21]" />
+            <span>Estación BCBM (MTI)</span>
+          </button>
           <button
             type="button"
             onClick={() => setModoMarcarHidrante((v) => !v)}
             className={`bcbm-btn ${modoMarcarHidrante ? 'bcbm-btn-primary' : 'bcbm-btn-secondary'}`}
           >
             <Droplets className="h-4 w-4" />
-            <span>{modoMarcarHidrante ? 'Haz clic en el mapa…' : 'Marcar hidrante en mapa'}</span>
+            <span>{modoMarcarHidrante ? 'Haz clic en el mapa…' : 'Marcar hidrante'}</span>
           </button>
           <button
             type="button"
@@ -236,6 +280,7 @@ export function MapaOperativoView() {
             onClick={() => void cargar()}
             disabled={loading}
             className="bcbm-btn bcbm-btn-secondary"
+            aria-label="Actualizar mapa"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -252,50 +297,100 @@ export function MapaOperativoView() {
         </div>
       )}
 
-      {/* Barra de capas y resumen */}
-      <div className="bcbm-card flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
-            <input
-              type="checkbox"
-              checked={incluirCerradas}
-              onChange={(e) => setIncluirCerradas(e.target.checked)}
-              className="h-4 w-4 accent-[#b8242c]"
-            />
-            <span>Incluir cerradas recientes</span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
-            <input
-              type="checkbox"
-              checked={mostrarHidrantes}
-              onChange={(e) => setMostrarHidrantes(e.target.checked)}
-              className="h-4 w-4 accent-[#15803d]"
-            />
-            <span>
-              Hidrantes ({hidrantesOperativos}/{hidrantes.length} operativos)
-            </span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
-            <input
-              type="checkbox"
-              checked={mostrarEstacion}
-              onChange={(e) => setMostrarEstacion(e.target.checked)}
-              className="h-4 w-4 accent-[#651a21]"
-            />
-            <span>Estación Central BCBM</span>
-          </label>
+      {/* Barra de capas + enfoque rápido por Distrito I-VII */}
+      <div className="bcbm-card space-y-2.5 p-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
+                checked={mostrarDistritos}
+                onChange={(e) => setMostrarDistritos(e.target.checked)}
+                className="h-4 w-4 accent-[#2563eb]"
+              />
+              <span>Distritos I–VII</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
+                checked={mostrarHospitales}
+                onChange={(e) => setMostrarHospitales(e.target.checked)}
+                className="h-4 w-4 accent-[#0f4c81]"
+              />
+              <span>Hospitales ({hospitalesConGps} en mapa)</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
+                checked={mostrarHidrantes}
+                onChange={(e) => setMostrarHidrantes(e.target.checked)}
+                className="h-4 w-4 accent-[#15803d]"
+              />
+              <span>
+                Hidrantes ({hidrantesOperativos}/{hidrantes.length} operativos)
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
+                checked={mostrarEstacion}
+                onChange={(e) => setMostrarEstacion(e.target.checked)}
+                className="h-4 w-4 accent-[#651a21]"
+              />
+              <span>Estación BCBM (MTI)</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
+                checked={incluirCerradas}
+                onChange={(e) => setIncluirCerradas(e.target.checked)}
+                className="h-4 w-4 accent-[#b8242c]"
+              />
+              <span>Cerradas recientes</span>
+            </label>
+          </div>
+          <div className="text-[#697580]">
+            <strong>{conCoord.length}</strong> de {emergencias.length} emergencias con GPS
+          </div>
         </div>
-        <div className="text-[#697580]">
-          <strong>{conCoord.length}</strong> de {emergencias.length} emergencias con coordenadas GPS
+
+        {/* Botones rápidos de enfoque por Distrito */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f3] pt-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#697580] mr-1">
+            <Layers className="h-3.5 w-3.5" />
+            Distritos:
+          </span>
+          <button
+            type="button"
+            onClick={() => setFocusCoord({ lat: 12.134, lon: -86.268, zoom: 12, key: Date.now() })}
+            className="rounded-full border border-[#d8dfe5] bg-[#f8f9fb] px-2.5 py-0.5 text-[11px] font-bold text-[#34414c] hover:bg-[#edf1f4]"
+          >
+            Todo Managua
+          </button>
+          {DISTRITOS_LISTA.map((d) => (
+            <button
+              key={d.numero}
+              type="button"
+              onClick={() =>
+                setFocusCoord({ lat: d.labelLat, lon: d.labelLon, zoom: 13, key: Date.now() })
+              }
+              style={{ borderColor: d.color, color: d.color }}
+              className="rounded-full border bg-white px-2.5 py-0.5 text-[11px] font-bold transition-opacity hover:opacity-80"
+            >
+              {d.nombre}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Mapa + panel lateral */}
+      {/* Mapa + panel lateral de emergencias */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <MapaLeafletCanvas
             emergencias={emergencias}
             hidrantes={hidrantes}
+            mostrarDistritos={mostrarDistritos}
+            mostrarHospitales={mostrarHospitales}
             mostrarHidrantes={mostrarHidrantes}
             mostrarEstacion={mostrarEstacion}
             modoMarcarHidrante={modoMarcarHidrante}
@@ -306,7 +401,7 @@ export function MapaOperativoView() {
         </div>
 
         <div className="flex flex-col gap-3 lg:col-span-4">
-          <div className="bcbm-card flex max-h-[520px] flex-col overflow-hidden">
+          <div className="bcbm-card flex max-h-[540px] flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#e5eaee] bg-[#fafbfc] px-4 py-3">
               <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#20282f]">
                 <Flame className="h-4 w-4 text-[#b8242c]" />
@@ -331,7 +426,12 @@ export function MapaOperativoView() {
                           disabled={!tieneGps}
                           onClick={() =>
                             tieneGps &&
-                            setFocusCoord({ lat: em.latitud!, lon: em.longitud!, key: Date.now() })
+                            setFocusCoord({
+                              lat: em.latitud!,
+                              lon: em.longitud!,
+                              zoom: 16,
+                              key: Date.now(),
+                            })
                           }
                           className="text-left disabled:cursor-default"
                         >
@@ -383,7 +483,12 @@ export function MapaOperativoView() {
                             <button
                               type="button"
                               onClick={() =>
-                                setFocusCoord({ lat: em.latitud!, lon: em.longitud!, key: Date.now() })
+                                setFocusCoord({
+                                  lat: em.latitud!,
+                                  lon: em.longitud!,
+                                  zoom: 16,
+                                  key: Date.now(),
+                                })
                               }
                               className="inline-flex items-center gap-1 rounded border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#651a21] hover:bg-[#fdf2f3]"
                             >
@@ -422,6 +527,96 @@ export function MapaOperativoView() {
         </div>
       </div>
 
+      {/* Guía de códigos radiales de Hospitales (H-1 a H-20) */}
+      <div className="bcbm-card p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-[#0f4c81]" />
+            <h2 className="font-display text-base font-bold text-[#20282f]">
+              Directorio de Hospitales y Códigos Radiales (H-1 a H-20)
+            </h2>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#89949e]" />
+            <input
+              type="search"
+              className="bcbm-input pl-8 text-xs"
+              placeholder="Buscar código (ej. H-8) o hospital…"
+              value={buscarHospital}
+              onChange={(e) => setBuscarHospital(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {hospitalesFiltrados.map((h) => {
+            const enMapa = h.latitud !== null && h.longitud !== null;
+            return (
+              <div
+                key={h.codigo}
+                className={`flex flex-col justify-between rounded-lg border p-2.5 text-xs ${
+                  enMapa ? 'border-[#dce5ef] bg-[#fafcff]' : 'border-[#e5eaee] bg-[#f8f9fb]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
+                        enMapa ? 'bg-[#0f4c81] text-white' : 'bg-[#5a6a77] text-white'
+                      }`}
+                    >
+                      {enMapa && <span className="text-[#fca5a5]">+</span>}
+                      {h.codigo}
+                    </span>
+                    {h.distrito ? (
+                      <span className="text-[10px] font-semibold text-[#697580]">{h.distrito}</span>
+                    ) : (
+                      <span className="text-[10px] italic text-[#89949e]">Código radial</span>
+                    )}
+                  </div>
+                  <div className="mt-1.5 font-semibold text-[#20282f]">{h.nombre}</div>
+                  {h.nota && <div className="mt-0.5 text-[11px] text-[#697580]">{h.nota}</div>}
+                </div>
+                {enMapa && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[#e8eef5] pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMostrarHospitales(true);
+                        setFocusCoord({
+                          lat: h.latitud!,
+                          lon: h.longitud!,
+                          zoom: 16,
+                          key: Date.now(),
+                        });
+                      }}
+                      className="text-[11px] font-bold text-[#0f4c81] hover:underline"
+                    >
+                      Ver en mapa
+                    </button>
+                    <a
+                      href={urlGoogleMaps(h.latitud!, h.longitud!)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-semibold text-[#465560] hover:underline"
+                    >
+                      Maps
+                    </a>
+                    <a
+                      href={urlWaze(h.latitud!, h.longitud!)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-semibold text-[#465560] hover:underline"
+                    >
+                      Waze
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Tabla de hidrantes registrados */}
       <div className="bcbm-card p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -435,7 +630,7 @@ export function MapaOperativoView() {
         </div>
         {hidrantes.length === 0 ? (
           <p className="text-xs text-[#697580]">
-            Aún no hay hidrantes registrados. Usa <strong>Marcar hidrante en mapa</strong> o{' '}
+            Aún no hay hidrantes registrados. Usa <strong>Marcar hidrante</strong> o{' '}
             <strong>Nuevo hidrante</strong> para comenzar el inventario georreferenciado.
           </p>
         ) : (
@@ -473,7 +668,12 @@ export function MapaOperativoView() {
                         <button
                           type="button"
                           onClick={() =>
-                            setFocusCoord({ lat: h.latitud, lon: h.longitud, key: Date.now() })
+                            setFocusCoord({
+                              lat: h.latitud,
+                              lon: h.longitud,
+                              zoom: 16,
+                              key: Date.now(),
+                            })
                           }
                           className="bcbm-btn bcbm-btn-secondary px-2 py-1 text-xs"
                         >
@@ -546,7 +746,7 @@ export function MapaOperativoView() {
               <input
                 id="h-cod"
                 className="bcbm-input"
-                placeholder="Ej. H-001"
+                placeholder="Ej. HID-001"
                 value={hCodigo}
                 onChange={(e) => setHCodigo(e.target.value)}
                 required
@@ -584,7 +784,6 @@ export function MapaOperativoView() {
             />
           </div>
 
-          {/* Asistente de referencia nicaragüense */}
           <div className="rounded-md border border-[#e2e7eb] bg-[#fafbfc] p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#651a21]">
               <Compass className="h-3.5 w-3.5" />

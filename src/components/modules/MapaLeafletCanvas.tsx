@@ -3,6 +3,7 @@
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import {
   BCBM_ESTACION_CENTRAL,
   ESTADO_EMERGENCIA_LABELS,
@@ -10,12 +11,28 @@ import {
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
 import { urlGoogleMaps, urlWaze } from '@/lib/domain/cabina-helpers';
+import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
+import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
 import type {
   EstadoEmergenciaDb,
   HidranteRow,
   PrioridadEmergencia,
   SalidaView,
 } from '@/lib/domain/types';
+
+export interface DistritoProps {
+  osmId: number;
+  numero: string;
+  nombre: string;
+  color: string;
+  labelLat: number;
+  labelLon: number;
+}
+
+export const MANAGUA_DISTRITOS = managuaDistritosRaw as unknown as FeatureCollection<
+  Geometry,
+  DistritoProps
+>;
 
 export interface MapaEmergenciaItem {
   id: number;
@@ -59,6 +76,8 @@ function colorHidrante(estado: HidranteRow['estado']): string {
 export default function MapaLeafletCanvas({
   emergencias,
   hidrantes,
+  mostrarDistritos,
+  mostrarHospitales,
   mostrarHidrantes,
   mostrarEstacion,
   modoMarcarHidrante,
@@ -68,16 +87,19 @@ export default function MapaLeafletCanvas({
 }: {
   emergencias: MapaEmergenciaItem[];
   hidrantes: HidranteRow[];
+  mostrarDistritos: boolean;
+  mostrarHospitales: boolean;
   mostrarHidrantes: boolean;
   mostrarEstacion: boolean;
   modoMarcarHidrante: boolean;
-  focusCoord: { lat: number; lon: number; key: number } | null;
+  focusCoord: { lat: number; lon: number; zoom?: number; key: number } | null;
   onMapClick: (lat: number, lon: number) => void;
   onEditarHidrante: (h: HidranteRow) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const distritosGroupRef = useRef<L.LayerGroup | null>(null);
+  const markersGroupRef = useRef<L.LayerGroup | null>(null);
   const onMapClickRef = useRef(onMapClick);
   const onEditarRef = useRef(onEditarHidrante);
   const modoRef = useRef(modoMarcarHidrante);
@@ -98,22 +120,28 @@ export default function MapaLeafletCanvas({
     }
   }, [modoMarcarHidrante]);
 
-  // Inicializar mapa una sola vez
+  // Inicializar mapa centrado en Managua urbana (Distritos I-VII + BCBM + hospitales)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud],
-      zoom: 13,
+      center: [12.134, -86.268],
+      zoom: 12,
       zoomControl: true,
     });
+
+    // Pane dedicado para polígonos de distritos debajo de todos los pines interactivos
+    const distPane = map.createPane('distritosPane');
+    distPane.style.zIndex = '350';
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
 
-    const group = L.layerGroup().addTo(map);
+    const distGroup = L.layerGroup().addTo(map);
+    const markerGroup = L.layerGroup().addTo(map);
+
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (modoRef.current) {
         onMapClickRef.current(
@@ -124,54 +152,153 @@ export default function MapaLeafletCanvas({
     });
 
     mapRef.current = map;
-    layerGroupRef.current = group;
+    distritosGroupRef.current = distGroup;
+    markersGroupRef.current = markerGroup;
 
     return () => {
       map.remove();
       mapRef.current = null;
-      layerGroupRef.current = null;
+      distritosGroupRef.current = null;
+      markersGroupRef.current = null;
     };
   }, []);
 
-  // Enfocar coordenada seleccionada desde la lista lateral
+  // Enfocar coordenada o distrito seleccionado desde el panel lateral
   useEffect(() => {
     if (!focusCoord || !mapRef.current) return;
-    mapRef.current.flyTo([focusCoord.lat, focusCoord.lon], 16, { duration: 0.65 });
+    mapRef.current.flyTo([focusCoord.lat, focusCoord.lon], focusCoord.zoom ?? 16, {
+      duration: 0.65,
+    });
   }, [focusCoord]);
 
-  // Renderizar marcadores de emergencias, hidrantes y estación central
+  // Capa de división por Distritos de Managua (I - VII)
   useEffect(() => {
-    const group = layerGroupRef.current;
+    const group = distritosGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!mostrarDistritos) return;
+
+    const geoLayer = L.geoJSON(MANAGUA_DISTRITOS, {
+      pane: 'distritosPane',
+      style: (feature) => {
+        const props = (feature as Feature<Geometry, DistritoProps> | undefined)?.properties;
+        const color = props?.color ?? '#334155';
+        return {
+          color,
+          weight: 2.2,
+          opacity: 0.85,
+          dashArray: '6 4',
+          fillColor: color,
+          fillOpacity: 0.08,
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const props = (feature as Feature<Geometry, DistritoProps>).properties;
+        if (!props) return;
+        layer.bindTooltip(props.nombre, {
+          sticky: true,
+          direction: 'top',
+          opacity: 0.92,
+        });
+        layer.on('mouseover', () => {
+          if ('setStyle' in layer && typeof layer.setStyle === 'function') {
+            layer.setStyle({ fillOpacity: 0.17, weight: 3 });
+          }
+        });
+        layer.on('mouseout', () => {
+          geoLayer.resetStyle(layer);
+        });
+      },
+    });
+    geoLayer.addTo(group);
+
+    // Etiquetas permanentes centradas en cada Distrito
+    for (const f of MANAGUA_DISTRITOS.features) {
+      const p = f.properties;
+      const lblIcon = L.divIcon({
+        className: 'bcbm-distrito-label',
+        html: `<div style="display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:2px 7px;border-radius:9999px;background:rgba(255,255,255,0.88);border:1.5px solid ${p.color};color:${p.color};font-family:Segoe UI,sans-serif;font-weight:800;font-size:10px;letter-spacing:0.02em;box-shadow:0 1px 4px rgba(15,23,42,0.18);pointer-events:none;">${esc(p.nombre)}</div>`,
+        iconSize: [74, 20],
+        iconAnchor: [37, 10],
+      });
+      L.marker([p.labelLat, p.labelLon], {
+        icon: lblIcon,
+        interactive: false,
+        pane: 'distritosPane',
+      }).addTo(group);
+    }
+  }, [mostrarDistritos]);
+
+  // Renderizar marcadores: Estación BCBM (contiguo al MTI), Hospitales H-1..H-19, Hidrantes y Emergencias
+  useEffect(() => {
+    const group = markersGroupRef.current;
     if (!group) return;
     group.clearLayers();
 
+    // 1. Estación Central BCBM (contiguo al MTI)
     if (mostrarEstacion) {
       const estIcon = L.divIcon({
         className: 'bcbm-leaflet-icon',
-        html: `<div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:#651a21;border:2px solid #e3b447;color:#fff;font-weight:800;font-size:11px;box-shadow:0 3px 10px rgba(0,0,0,0.35);">BCBM</div>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+        html: `<div style="display:flex;align-items:center;justify-content:center;gap:3px;padding:0 7px;height:30px;border-radius:9px;background:#651a21;border:2px solid #e3b447;color:#fff;font-family:Segoe UI,sans-serif;font-weight:800;font-size:11px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.4);">★ BCBM</div>`,
+        iconSize: [70, 30],
+        iconAnchor: [35, 15],
       });
-      L.marker([BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud], { icon: estIcon })
+      L.marker([BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud], {
+        icon: estIcon,
+        zIndexOffset: 500,
+      })
         .bindPopup(
-          `<div style="font-family:Segoe UI,sans-serif;min-width:180px;">
-            <div style="font-weight:700;color:#651a21;font-size:13px;">${esc(BCBM_ESTACION_CENTRAL.nombre)}</div>
-            <div style="font-size:11px;color:#546470;margin-top:2px;">Punto de referencia central · Managua</div>
+          `<div style="font-family:Segoe UI,sans-serif;min-width:210px;">
+            <div style="font-weight:800;color:#651a21;font-size:13px;">${esc(BCBM_ESTACION_CENTRAL.nombre)}</div>
+            <div style="font-size:11px;color:#34414c;margin-top:2px;">${esc(BCBM_ESTACION_CENTRAL.direccion)}</div>
+            <div style="font-size:11px;color:#697580;margin-top:2px;">${esc(BCBM_ESTACION_CENTRAL.distrito)} · ${BCBM_ESTACION_CENTRAL.latitud.toFixed(5)}, ${BCBM_ESTACION_CENTRAL.longitud.toFixed(5)}</div>
+            <div style="margin-top:8px;display:flex;gap:10px;">
+              <a href="${urlGoogleMaps(BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
+              <a href="${urlWaze(BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+            </div>
           </div>`,
         )
         .addTo(group);
     }
 
+    // 2. Hospitales de Managua con código radial (H-1 .. H-19)
+    if (mostrarHospitales) {
+      for (const h of HOSPITALES_MANAGUA) {
+        if (h.latitud === null || h.longitud === null) continue;
+        const hospIcon = L.divIcon({
+          className: 'bcbm-leaflet-icon',
+          html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:7px;background:#0f4c81;border:1.8px solid #ffffff;color:#ffffff;font-family:Segoe UI,sans-serif;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,0.35);"><span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:3px;background:#ffffff;color:#dc2626;font-weight:900;font-size:11px;line-height:1;">+</span><span>${esc(h.codigo)}</span></div>`,
+          iconSize: [52, 22],
+          iconAnchor: [26, 11],
+        });
+        L.marker([h.latitud, h.longitud], { icon: hospIcon, zIndexOffset: 250 })
+          .bindPopup(
+            `<div style="font-family:Segoe UI,sans-serif;min-width:210px;">
+              <div style="display:inline-block;padding:1px 6px;border-radius:4px;background:#0f4c81;color:#fff;font-size:11px;font-weight:800;">${esc(h.codigo)}</div>
+              <div style="font-weight:700;font-size:13px;color:#20282f;margin-top:4px;">${esc(h.nombre)}</div>
+              ${h.nota ? `<div style="font-size:11px;color:#546470;margin-top:2px;">${esc(h.nota)}</div>` : ''}
+              ${h.distrito ? `<div style="font-size:11px;color:#697580;margin-top:2px;">${esc(h.distrito)}</div>` : ''}
+              <div style="margin-top:8px;display:flex;gap:10px;">
+                <a href="${urlGoogleMaps(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
+                <a href="${urlWaze(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+              </div>
+            </div>`,
+          )
+          .addTo(group);
+      }
+    }
+
+    // 3. Hidrantes (gota de agua para no confundir con códigos H-1..H-20 de hospitales)
     if (mostrarHidrantes) {
       for (const h of hidrantes) {
         const bg = colorHidrante(h.estado);
         const hIcon = L.divIcon({
           className: 'bcbm-leaflet-icon',
-          html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:${bg};border:2px solid #ffffff;color:#ffffff;font-weight:800;font-size:10px;box-shadow:0 2px 6px rgba(0,0,0,0.3);">H</div>`,
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:${bg};border:2px solid #ffffff;color:#ffffff;font-weight:800;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,0.3);"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></div>`,
           iconSize: [24, 24],
           iconAnchor: [12, 12],
         });
-        const marker = L.marker([h.latitud, h.longitud], { icon: hIcon });
+        const marker = L.marker([h.latitud, h.longitud], { icon: hIcon, zIndexOffset: 200 });
         const popupEl = document.createElement('div');
         popupEl.style.fontFamily = 'Segoe UI, sans-serif';
         popupEl.style.minWidth = '200px';
@@ -181,7 +308,7 @@ export default function MapaLeafletCanvas({
           <div style="font-size:11px;color:#42505b;margin-top:4px;">${esc(h.ubicacion)}</div>
           ${h.referencia ? `<div style="font-size:11px;color:#697580;margin-top:2px;">Ref: ${esc(h.referencia)}</div>` : ''}
           ${h.observacion ? `<div style="font-size:11px;color:#697580;margin-top:2px;">${esc(h.observacion)}</div>` : ''}
-          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
             <a href="${urlGoogleMaps(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:600;text-decoration:underline;">Google Maps</a>
             <button type="button" data-edit-hidrante="1" style="font-size:11px;color:#b8242c;font-weight:700;background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">Editar hidrante</button>
           </div>
@@ -193,16 +320,18 @@ export default function MapaLeafletCanvas({
       }
     }
 
+    // 4. Emergencias (prioridad visual máxima encima de todo)
     for (const em of emergencias) {
       if (em.latitud === null || em.longitud === null) continue;
       const cerrada = em.estado === 'CERRADA';
       const bg = colorPrioridad(em.prioridad, cerrada);
-      const pulse = !cerrada && (em.prioridad === 'CRITICA' || em.prioridad === 'ALTA')
-        ? 'box-shadow:0 0 0 6px rgba(184,36,44,0.28), 0 3px 10px rgba(0,0,0,0.35);'
-        : 'box-shadow:0 3px 10px rgba(0,0,0,0.35);';
+      const pulse =
+        !cerrada && (em.prioridad === 'CRITICA' || em.prioridad === 'ALTA')
+          ? 'box-shadow:0 0 0 6px rgba(184,36,44,0.28), 0 3px 10px rgba(0,0,0,0.35);'
+          : 'box-shadow:0 3px 10px rgba(0,0,0,0.35);';
       const emIcon = L.divIcon({
         className: 'bcbm-leaflet-icon',
-        html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${bg};border:2.5px solid #ffffff;color:#ffffff;font-weight:800;font-size:11px;${pulse}">!</div>`,
+        html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${bg};border:2.5px solid #ffffff;color:#ffffff;font-weight:800;font-size:12px;${pulse}">!</div>`,
         iconSize: [30, 30],
         iconAnchor: [15, 15],
       });
@@ -211,7 +340,7 @@ export default function MapaLeafletCanvas({
         em.salidas.length > 0
           ? em.salidas.map((s) => `${s.unidad_codigo}${s.retorno ? ' (ret.)' : ''}`).join(', ')
           : 'Sin unidades despachadas';
-      L.marker([em.latitud, em.longitud], { icon: emIcon })
+      L.marker([em.latitud, em.longitud], { icon: emIcon, zIndexOffset: 600 })
         .bindPopup(
           `<div style="font-family:Segoe UI,sans-serif;min-width:220px;">
             <div style="font-weight:700;font-size:13px;color:#20282f;">${esc(actaTxt)} · ${esc(em.tipo_nombre)}</div>
@@ -228,13 +357,13 @@ export default function MapaLeafletCanvas({
         )
         .addTo(group);
     }
-  }, [emergencias, hidrantes, mostrarEstacion, mostrarHidrantes]);
+  }, [emergencias, hidrantes, mostrarEstacion, mostrarHidrantes, mostrarHospitales]);
 
   return (
     <div
       ref={containerRef}
-      className="h-[520px] w-full rounded-xl border border-[#d8dfe5] bg-[#eef2f5] z-0"
-      aria-label="Mapa operativo interactivo de Managua"
+      className="h-[540px] w-full rounded-xl border border-[#d8dfe5] bg-[#eef2f5] z-0"
+      aria-label="Mapa operativo interactivo de Managua por distritos"
     />
   );
 }

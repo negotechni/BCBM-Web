@@ -10,6 +10,9 @@ import {
   urlGoogleMaps,
   urlWaze,
 } from '@/lib/domain/cabina-helpers';
+import { BCBM_ESTACION_CENTRAL } from '@/lib/domain/constants';
+import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
+import managuaDistritos from '@/lib/domain/managua-distritos.json';
 
 describe('Helpers operativos de cabina (Fase 1)', () => {
   it('calcula cronómetros en America/Managua (UTC-6) sin depender de la zona horaria del host', () => {
@@ -68,5 +71,34 @@ describe('Helpers operativos de cabina (Fase 1)', () => {
     expect(ficha).toContain('Unidades: M-19, C-02');
     expect(ficha).toContain('Google Maps:');
     expect(ficha).toContain('Waze:');
+  });
+
+  it('incluye Estación BCBM contiguo al MTI, 7 Distritos de Managua y los 20 códigos de hospitales H-1 a H-20', () => {
+    expect(BCBM_ESTACION_CENTRAL.latitud).toBeCloseTo(12.1508, 3);
+    expect(BCBM_ESTACION_CENTRAL.longitud).toBeCloseTo(-86.284, 3);
+
+    expect(managuaDistritos.features).toHaveLength(7);
+    const nombresDistritos = managuaDistritos.features.map((f) => f.properties.nombre);
+    expect(nombresDistritos).toEqual([
+      'Distrito I',
+      'Distrito II',
+      'Distrito III',
+      'Distrito IV',
+      'Distrito V',
+      'Distrito VI',
+      'Distrito VII',
+    ]);
+
+    expect(HOSPITALES_MANAGUA).toHaveLength(20);
+    expect(HOSPITALES_MANAGUA[0].codigo).toBe('H-1');
+    expect(HOSPITALES_MANAGUA[19].codigo).toBe('H-20');
+    const conGps = HOSPITALES_MANAGUA.filter((h) => h.latitud !== null && h.longitud !== null);
+    expect(conGps).toHaveLength(17);
+    for (const h of conGps) {
+      expect(h.latitud!).toBeGreaterThan(12.05);
+      expect(h.latitud!).toBeLessThan(12.2);
+      expect(h.longitud!).toBeGreaterThan(-86.35);
+      expect(h.longitud!).toBeLessThan(-86.18);
+    }
   });
 });
