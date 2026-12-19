@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
+import type { FormatoActaOficial } from '@/lib/domain/actas-oficiales';
 import { exigirSesion } from '@/lib/supabase/auth';
 import { HttpError, jsonError } from '@/lib/supabase/errors';
+
+const FORMATOS_VALIDOS = new Set<FormatoActaOficial>([
+  'AMBULANCIA_M20',
+  'AMBULANCIA_M19',
+  'INCENDIOS',
+  'OTRAS_EMERGENCIAS',
+]);
 
 export async function POST(
   request: Request,
@@ -13,40 +21,24 @@ export async function POST(
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'ID de emergencia inválido.');
 
     const body = (await request.json()) as {
-      afectado_nombre?: string | null;
-      afectado_cedula?: string | null;
-      personas_atendidas?: number;
-      personas_lesionadas?: number;
-      personas_evacuadas?: number;
-      personas_fallecidas?: number;
-      hospital_codigo?: string | null;
-      hospital_detalle?: string | null;
-      causa_probable?: string | null;
-      danos_estimados?: string | null;
-      instituciones_apoyo?: string | null;
-      jefe_turno_nombre?: string | null;
+      acta_formato?: FormatoActaOficial;
+      acta_datos?: Record<string, unknown>;
     };
 
-    const { error } = await supabase.rpc('rpc_guardar_datos_acta', {
+    if (!body.acta_formato || !FORMATOS_VALIDOS.has(body.acta_formato)) {
+      throw new HttpError(400, 'Selecciona un formato de acta oficial válido.');
+    }
+
+    const { error } = await supabase.rpc('rpc_guardar_acta_oficial', {
       p_emergencia_id: id,
-      p_afectado_nombre: body.afectado_nombre ?? null,
-      p_afectado_cedula: body.afectado_cedula ?? null,
-      p_personas_atendidas: Number(body.personas_atendidas ?? 0),
-      p_personas_lesionadas: Number(body.personas_lesionadas ?? 0),
-      p_personas_evacuadas: Number(body.personas_evacuadas ?? 0),
-      p_personas_fallecidas: Number(body.personas_fallecidas ?? 0),
-      p_hospital_codigo: body.hospital_codigo ?? null,
-      p_hospital_detalle: body.hospital_detalle ?? null,
-      p_causa_probable: body.causa_probable ?? null,
-      p_danos_estimados: body.danos_estimados ?? null,
-      p_instituciones_apoyo: body.instituciones_apoyo ?? null,
-      p_jefe_turno_nombre: body.jefe_turno_nombre ?? null,
+      p_acta_formato: body.acta_formato,
+      p_acta_datos: body.acta_datos ?? {},
     });
     if (error) throw error;
 
     return NextResponse.json({
       ok: true,
-      mensaje: 'Datos técnicos y legales del acta guardados correctamente.',
+      mensaje: 'Acta oficial guardada correctamente.',
     });
   } catch (error) {
     return jsonError(error);

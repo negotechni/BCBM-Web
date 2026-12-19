@@ -1,18 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
-  ESTADO_EMERGENCIA_LABELS,
-  PRIORIDAD_LABELS,
-  RESULTADO_LABELS,
-} from '@/lib/domain/constants';
-import { ahoraManaguaIso, formatearFechaHora } from '@/lib/domain/datetime';
+  calcularGlasgow,
+  crearDatosAmbulancia,
+  crearDatosIncendios,
+  crearDatosOtrasEmergencias,
+  sugerirFormatoActa,
+  type ActaAmbulanciaDatos,
+  type ActaIncendiosDatos,
+  type ActaOtrasEmergenciasDatos,
+  type FormatoActaOficial,
+} from '@/lib/domain/actas-oficiales';
+import { ahoraManaguaIso, formatearFecha, formatearFechaHora } from '@/lib/domain/datetime';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import type { EmergenciaRow } from '@/lib/domain/types';
 
 const CRIMSON: [number, number, number] = [101, 26, 33];
-const GOLD: [number, number, number] = [227, 180, 71];
-const INK: [number, number, number] = [32, 40, 47];
-const MUTED: [number, number, number] = [95, 108, 118];
+const INK: [number, number, number] = [28, 36, 43];
+const MUTED: [number, number, number] = [90, 102, 112];
+const BORDER: [number, number, number] = [205, 212, 218];
+const LIGHT_BG: [number, number, number] = [246, 248, 250];
 
 export interface EvidenciaResumenPdf {
   nombre_archivo: string;
@@ -21,301 +30,948 @@ export interface EvidenciaResumenPdf {
   subido_por_username: string;
 }
 
+let cachedLogoDataUrl: string | null | undefined;
+
+function cargarLogoBase64(): string | null {
+  if (cachedLogoDataUrl !== undefined) return cachedLogoDataUrl;
+  try {
+    const p = path.join(process.cwd(), 'public', 'images', 'logo-bcbm.png');
+    if (fs.existsSync(p)) {
+      const b64 = fs.readFileSync(p).toString('base64');
+      cachedLogoDataUrl = `data:image/png;base64,${b64}`;
+      return cachedLogoDataUrl;
+    }
+  } catch {
+    // Fallback sin imagen si el runtime no expone public/
+  }
+  cachedLogoDataUrl = null;
+  return null;
+}
+
+function chk(val: boolean): string {
+  return val ? '[X]' : '[ ]';
+}
+
+function v(val: string | number | null | undefined, fallback = '—'): string {
+  const s = String(val ?? '').trim();
+  return s || fallback;
+}
+
+function horaCorta(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const m = iso.match(/T?(\d{2}:\d{2})/);
+  return m ? m[1] : iso;
+}
+
+function tiemposSalidaPrincipal(acta: EmergenciaRow): {
+  fecha: string;
+  hSalida: string;
+  hLlegada: string;
+  hEntrada: string;
+} {
+  const salidas = acta.salidas ?? [];
+  const primera = salidas[0];
+  return {
+    fecha: formatearFecha(acta.fecha_hora),
+    hSalida: horaCorta(primera?.salida),
+    hLlegada: horaCorta(primera?.llegada),
+    hEntrada: horaCorta(primera?.retorno ?? acta.fecha_cierre),
+  };
+}
+
+function dibujarEncabezadoOficial(
+  doc: jsPDF,
+  opts: {
+    subtituloUnidad?: string;
+    correlativo?: string;
+    banderaJapon?: boolean;
+    tituloSeccion?: string;
+  },
+): number {
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 34;
+  const logo = cargarLogoBase64();
+
+  if (logo) {
+    try {
+      doc.addImage(logo, 'PNG', margin, 22, 46, 46);
+    } catch {
+      // noop
+    }
+  }
+
+  doc.setTextColor(...INK);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11.5);
+  doc.text('BENEMÉRITO CUERPO DE BOMBEROS DE MANAGUA', pageW / 2, 34, { align: 'center' });
+  doc.setFontSize(9);
+  doc.setTextColor(...CRIMSON);
+  doc.text('DISCIPLINA - HONOR - ABNEGACIÓN', pageW / 2, 47, { align: 'center' });
+
+  let y = 59;
+  if (opts.subtituloUnidad) {
+    doc.setFontSize(9.5);
+    doc.setTextColor(...INK);
+    doc.text(opts.subtituloUnidad, pageW / 2, y, { align: 'center' });
+    y += 12;
+  }
+  if (opts.tituloSeccion) {
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text(opts.tituloSeccion, pageW / 2, y, { align: 'center' });
+    y += 10;
+  }
+
+  // Bandera de Japón ("Colaboración del Pueblo Japonés") en formato M-20
+  if (opts.banderaJapon) {
+    const fx = pageW - margin - 52;
+    const fy = 22;
+    doc.setDrawColor(120, 120, 120);
+    doc.setFillColor(255, 255, 255);
+    doc.rect(fx, fy, 46, 28, 'FD');
+    doc.setFillColor(188, 0, 45);
+    doc.circle(fx + 23, fy + 14, 7.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(...INK);
+    doc.text('Colaboración del', fx + 23, fy + 36, { align: 'center' });
+    doc.text('Pueblo Japonés', fx + 23, fy + 43, { align: 'center' });
+  }
+
+  if (opts.correlativo) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(184, 36, 44);
+    const rx = opts.banderaJapon ? pageW - margin - 62 : pageW - margin;
+    doc.text(`N° ${opts.correlativo}`, rx, 61, { align: 'right' });
+  }
+
+  const lineY = Math.max(y + 4, 72);
+  doc.setDrawColor(...CRIMSON);
+  doc.setLineWidth(1.2);
+  doc.line(margin, lineY, pageW - margin, lineY);
+  doc.setLineWidth(0.5);
+  return lineY + 10;
+}
+
+function seccionTitulo(doc: jsPDF, titulo: string, y: number, margin: number, contentW: number): number {
+  doc.setFillColor(...CRIMSON);
+  doc.rect(margin, y, contentW, 15, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.text(titulo.toUpperCase(), margin + 6, y + 10.5);
+  return y + 18;
+}
+
+function getLastY(doc: jsPDF, fallback: number): number {
+  const last = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY;
+  return typeof last === 'number' ? last : fallback;
+}
+
+function ensureSpace(doc: jsPDF, y: number, needed: number, headerOpts: Parameters<typeof dibujarEncabezadoOficial>[1]): number {
+  const pageH = doc.internal.pageSize.getHeight();
+  if (y + needed <= pageH - 36) return y;
+  doc.addPage();
+  return dibujarEncabezadoOficial(doc, headerOpts);
+}
+
+function piePaginas(doc: jsPDF, actaRef: string, formatoLabel: string) {
+  const totalPages = doc.getNumberOfPages();
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 34;
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(...MUTED);
+    doc.text(
+      `BCBM Managua · ${formatoLabel} · Acta ${actaRef} · Emitido ${formatearFechaHora(ahoraManaguaIso(), '—', false)}`,
+      margin,
+      pageH - 16,
+    );
+    doc.text(`Página ${i} de ${totalPages}`, pageW - margin, pageH - 16, { align: 'right' });
+  }
+}
+
+// =====================================================================
+// FORMATOS 1 y 2: AMBULANCIA M-20 y AMBULANCIA M-19
+// =====================================================================
+function renderActaAmbulancia(
+  doc: jsPDF,
+  acta: EmergenciaRow,
+  formato: 'AMBULANCIA_M20' | 'AMBULANCIA_M19',
+  datos: ActaAmbulanciaDatos,
+  evidencias: EvidenciaResumenPdf[],
+) {
+  const esM20 = formato === 'AMBULANCIA_M20';
+  const margin = 34;
+  const pageW = doc.internal.pageSize.getWidth();
+  const contentW = pageW - margin * 2;
+  const tiempos = tiemposSalidaPrincipal(acta);
+  const actaRef = acta.numero_acta?.trim() || `#${acta.id}`;
+  const headerOpts = {
+    subtituloUnidad: esM20 ? 'UNIDAD M-20' : 'UNIDAD M-19',
+    correlativo: datos.correlativo || undefined,
+    banderaJapon: esM20,
+  };
+
+  // ---------- CARA 1 (ANVERSO) ----------
+  let y = dibujarEncabezadoOficial(doc, headerOpts);
+
+  // Casillas superiores: Accidente de tránsito | Emergencias médicas | Atención prehospitalaria
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(...INK);
+  doc.text(
+    `${chk(datos.categoria_transito)} ACCIDENTE DE TRÁNSITO      ${chk(datos.categoria_medica)} EMERGENCIAS MÉDICAS      ${chk(datos.categoria_prehospitalaria)} ATENCIÓN PREHOSPITALARIA`,
+    pageW / 2,
+    y + 4,
+    { align: 'center' },
+  );
+  y += 12;
+
+  // Datos generales + PX + Acompañante
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.6, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `Fecha: ${tiempos.fecha}`,
+        `Escuadra: ${v(acta.escuadra)}`,
+        `H. Salida: ${tiempos.hSalida}`,
+        `H. Llegada: ${tiempos.hLlegada}`,
+        `H. Entrada: ${tiempos.hEntrada}`,
+        `ACTA N°: ${actaRef}`,
+      ],
+      [{ content: `Dirección: ${v(acta.direccion)}`, colSpan: 6 }],
+      [
+        { content: `Solicitante: ${v(acta.solicitante)}`, colSpan: 3 },
+        { content: `Cédula N°: ${v(datos.solicitante_cedula)}`, colSpan: 2 },
+        `Teléfono: ${v(acta.telefono)}`,
+      ],
+      [
+        { content: `Nombres y Apellidos (PX): ${v(datos.paciente.nombre)}`, colSpan: 3 },
+        `Sexo: ${v(datos.paciente.sexo)}`,
+        `N° Cédula: ${v(datos.paciente.cedula)}`,
+        `Edad: ${v(datos.paciente.edad)}`,
+      ],
+      [
+        { content: `Nombre Acompañante: ${v(datos.acompanante.nombre)}`, colSpan: 3 },
+        `Sexo: ${v(datos.acompanante.sexo)}`,
+        `N° Cédula: ${v(datos.acompanante.cedula)}`,
+        `Edad: ${v(datos.acompanante.edad)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // RCP
+  y = seccionTitulo(doc, 'RCP', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `Inicio: ${v(datos.rcp.inicio)}`,
+        `Finalizó: ${v(datos.rcp.finalizo)}`,
+        `DAE: ${v(datos.rcp.dae)}`,
+        `Fármaco: ${v(datos.rcp.farmaco)}`,
+      ],
+      [{ content: `Especifique el Fármaco: ${v(datos.rcp.especifique_farmaco)}`, colSpan: 4 }],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Vehículos (#1..#4 en M-20; #1..#3 en M-19)
+  const maxVeh = esM20 ? 4 : 3;
+  y = seccionTitulo(doc, `Vehículos involucrados (${maxVeh})`, y, margin, contentW);
+  const vehRows: string[][] = [];
+  for (let i = 0; i < maxVeh; i++) {
+    const vh = datos.vehiculos[i];
+    vehRows.push([
+      `#${i + 1}`,
+      v(vh?.conductor),
+      v(vh?.cedula),
+      `${v(vh?.edad)} / ${v(vh?.sexo)}`,
+      v(vh?.tipo_vehiculo),
+      v(vh?.marca),
+      v(vh?.placa),
+      v(vh?.color),
+    ]);
+  }
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Veh.', 'Conductor', 'N° Cédula', 'Edad/Sexo', 'Tipo', 'Marca', 'Placa', 'Color']],
+    headStyles: { fillColor: LIGHT_BG, textColor: INK, fontStyle: 'bold', fontSize: 7, cellPadding: 3 },
+    styles: { fontSize: 7.2, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: vehRows,
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Tipo de lesión + Estado PX
+  y = seccionTitulo(doc, 'Tipo de lesión y estado del paciente', y, margin, contentW);
+  const estadoLinea = esM20
+    ? `${chk(datos.estado_px.encontrado_fallecido)} Encontrado Fallecido   ${chk(datos.estado_px.fallecido_atencion)} Fallecido durante la Atención   ${chk(datos.estado_px.fallecido_traslado)} Fallecido durante Traslado`
+    : `${chk(datos.estado_px.consciente)} Consciente   ${chk(datos.estado_px.inconsciente)} Inconsciente   ${chk(datos.estado_px.encontrado_fallecido)} Encontrado Fallecido   ${chk(datos.estado_px.fallecido_atencion)} Fallecido Atención   ${chk(datos.estado_px.fallecido_traslado)} Fallecido Traslado`;
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Descripción de lesiones: ${v(datos.tipo_lesion)}`],
+      [`Zonas anatómicas afectadas: ${datos.zonas_lesion.length > 0 ? datos.zonas_lesion.join(', ') : '—'}`],
+      [`Estado: ${estadoLinea}`],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // SAMPLE + ALICIA
+  y = ensureSpace(doc, y, 160, headerOpts);
+  y = seccionTitulo(doc, 'SAMPLE y ALICIA', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Signos / Síntomas: ${v(datos.sample.signos_sintomas)}`, colSpan: 2 }],
+      [
+        `Alergia: ${v(datos.sample.alergia)} · ${v(datos.sample.alergia_especifique, '')}`.trim(),
+        `Medicamento: ${v(datos.sample.medicamento)} · ${v(datos.sample.medicamento_especifique, '')}`.trim(),
+      ],
+      [
+        `Lo último que ingirió: ${v(datos.sample.ultimo_ingirio)}`,
+        `Evento relacionado al trauma: ${v(datos.sample.evento_trauma)}`,
+      ],
+      [
+        `ALICIA · Aparición: ${v(datos.alicia.aparicion)}`,
+        `Localización: ${v(datos.alicia.localizacion)}`,
+      ],
+      [
+        `Intensidad: ${v(datos.alicia.intensidad)}`,
+        `Cronología: ${v(datos.alicia.cronologia)}`,
+      ],
+      [
+        `Incrementa: ${v(datos.alicia.incrementa)}`,
+        `Alivio: ${v(datos.alicia.alivio)}`,
+      ],
+    ],
+  });
+
+  // ---------- CARA 2 (REVERSO) ----------
+  doc.addPage();
+  y = dibujarEncabezadoOficial(doc, {
+    subtituloUnidad: esM20 ? 'UNIDAD M-20 · SIGNOS VITALES Y CENTRO ASISTENCIAL' : 'UNIDAD M-19 · SIGNOS VITALES Y CENTRO ASISTENCIAL',
+    banderaJapon: esM20,
+  });
+
+  // Signos Vitales
+  y = seccionTitulo(doc, 'Signos vitales', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.6, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `PULSO · Valor: ${v(datos.signos_vitales.pulso_valor)}`,
+        `Frecuencia: ${v(datos.signos_vitales.pulso_frecuencia)}`,
+        `Ritmo: ${v(datos.signos_vitales.pulso_ritmo)}`,
+      ],
+      [
+        `RESPIRACIÓN · Valor: ${v(datos.signos_vitales.resp_valor)}`,
+        `Frecuencia: ${v(datos.signos_vitales.resp_frecuencia)}`,
+        `Ritmo: ${v(datos.signos_vitales.resp_ritmo)}`,
+      ],
+      [
+        `TEMPERATURA · Valor: ${v(datos.signos_vitales.temp_valor)}`,
+        { content: `Color: ${v(datos.signos_vitales.temp_color)}`, colSpan: 2 },
+      ],
+      [
+        `Presión Arterial: ${v(datos.signos_vitales.presion_arterial)} mm Hg`,
+        `Oxigenación: ${v(datos.signos_vitales.oxigenacion)}`,
+        `Glucosa: ${v(datos.signos_vitales.glucosa)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Escala de Glasgow
+  const gCalc = calcularGlasgow(datos.glasgow);
+  y = seccionTitulo(doc, `Escala de Coma de Glasgow${gCalc.clasificacion ? ` · ${gCalc.clasificacion}` : ''}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.3, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        { content: 'ABERTURA OCULAR', styles: { fontStyle: 'bold', fillColor: LIGHT_BG } },
+        `${chk(datos.glasgow.ocular === 4)} Espontánea (4)`,
+        `${chk(datos.glasgow.ocular === 3)} Al estímulo Verbal (3)`,
+        `${chk(datos.glasgow.ocular === 2)} Al estímulo doloroso (2)`,
+        `${chk(datos.glasgow.ocular === 1)} Ninguna (1)`,
+      ],
+      [
+        { content: 'RESPUESTA VERBAL', styles: { fontStyle: 'bold', fillColor: LIGHT_BG } },
+        `${chk(datos.glasgow.verbal === 5)} Orientado (5)\n${chk(datos.glasgow.verbal === 4)} Confuso (4)`,
+        `${chk(datos.glasgow.verbal === 3)} Palabras inadecuadas (3)`,
+        `${chk(datos.glasgow.verbal === 2)} Sonido incomprensible (2)`,
+        `${chk(datos.glasgow.verbal === 1)} Ninguno (1)`,
+      ],
+      [
+        { content: 'RESPUESTA MOTORA', styles: { fontStyle: 'bold', fillColor: LIGHT_BG } },
+        `${chk(datos.glasgow.motora === 6)} Obedece Órdenes (6)\n${chk(datos.glasgow.motora === 5)} Localiza Dolor (5)`,
+        `${chk(datos.glasgow.motora === 4)} Mov. de Retirada (4)\n${chk(datos.glasgow.motora === 3)} Flexión Hipert. (3)`,
+        `${chk(datos.glasgow.motora === 2)} Extensión Hipert. (2)`,
+        `${chk(datos.glasgow.motora === 1)} Ninguna (1)`,
+      ],
+      [
+        {
+          content: `Clasificación: ${chk(gCalc.nivel === 'leve')} TRAUMA LEVE (13-15)    ${chk(gCalc.nivel === 'moderado')} TRAUMA MODERADO (9-12)    ${chk(gCalc.nivel === 'grave')} TRAUMA GRAVE (3-8)    ${gCalc.total !== null ? `Puntaje total: ${gCalc.total}/15` : ''}`,
+          colSpan: 5,
+          styles: { fontStyle: 'bold', fillColor: LIGHT_BG },
+        },
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // PX identidad desconocida + Objetos entregados
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3.3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Descripción cuando el (la) PX es de identidad desconocida: ${v(datos.identidad_desconocida_desc)}`, colSpan: 3 }],
+      [
+        {
+          content: `OBJETOS, PRENDAS O DOCUMENTOS ENTREGADOS A: ${chk(datos.objetos_entregados.destino === 'Hospital')} Hospital  ${chk(datos.objetos_entregados.destino === 'Familiar')} Familiar  ${chk(datos.objetos_entregados.destino === 'Policía')} Policía  ${chk(datos.objetos_entregados.destino === 'Otros')} Otros${datos.objetos_entregados.mencione ? ` (${datos.objetos_entregados.mencione})` : ''}`,
+          colSpan: 3,
+          styles: { fontStyle: 'bold', fillColor: LIGHT_BG },
+        },
+      ],
+      [{ content: `Detalle de objetos/prendas: ${v(datos.objetos_entregados.detalle)}`, colSpan: 3 }],
+      [
+        `Recibe (Nombres y Apellidos): ${v(datos.objetos_entregados.nombres)}`,
+        `N° Cédula: ${v(datos.objetos_entregados.cedula)}`,
+        'Firma: ____________________',
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Acta de Rehúso Asistencia / Traslado
+  y = seccionTitulo(doc, 'Acta de rehúso asistencia / traslado', y, margin, contentW);
+  const textoRehuso = datos.rehuso.aplica
+    ? `Fecha: ${v(datos.rehuso.fecha)} · Hora: ${v(datos.rehuso.hora)} · YO: ${v(datos.rehuso.nombre_paciente)}, mayor de edad identificado con N° Cédula ${v(datos.rehuso.cedula_paciente)}, he sido notificado por BENEMÉRITO CUERPO DE BOMBEROS DE MANAGUA que necesito asistencia médica. Mi negativa a aceptar asistencia médica o transporte a un hospital puede ser perjudicial para mi salud. Sin embargo, RECHAZO la asistencia médica y/o el transporte al hospital y asumo todos los riesgos y consecuencias de mi decisión; libero al BENEMÉRITO CUERPO DE BOMBEROS DE MANAGUA de cualquier responsabilidad.`
+    : 'No aplica rehúso (el paciente aceptó asistencia y/o traslado).';
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.2, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: textoRehuso, colSpan: 3 }],
+      [
+        'Firma del Paciente: ___________________',
+        `Testigo: ${v(datos.rehuso.testigo)}`,
+        `N° Cédula Testigo: ${v(datos.rehuso.cedula_testigo)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Centro Asistencial + Instituciones + Firmas
+  y = ensureSpace(doc, y, 175, headerOpts);
+  y = seccionTitulo(doc, 'Centro asistencial e instituciones participantes', y, margin, contentW);
+  const hospCatalogo = HOSPITALES_MANAGUA.find((h) => h.codigo === datos.centro_asistencial.hospital_codigo);
+  const hospVisible = hospCatalogo
+    ? `${hospCatalogo.codigo} — ${hospCatalogo.nombre}${datos.centro_asistencial.hospital_nombre ? ` (${datos.centro_asistencial.hospital_nombre})` : ''}`
+    : v(datos.centro_asistencial.hospital_nombre || datos.centro_asistencial.hospital_codigo);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 3.3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `Hospital: ${hospVisible}`,
+        `Médico: ${v(datos.centro_asistencial.medico)}`,
+        `Código MINSA: ${v(datos.centro_asistencial.codigo_minsa)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 5;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Institución', 'SI / NO', 'Medios', 'Fuerzas']],
+    headStyles: { fillColor: LIGHT_BG, textColor: INK, fontStyle: 'bold', fontSize: 7.2, cellPadding: 3 },
+    styles: { fontSize: 7.2, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: datos.instituciones.map((inst) => [
+      inst.nombre,
+      v(inst.participo),
+      v(inst.medios),
+      v(inst.fuerzas),
+    ]),
+  });
+  y = getLastY(doc, y) + 10;
+
+  // Responsable de unidad, Personal y recuadro Firma y Sello
+  y = ensureSpace(doc, y, 75, headerOpts);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(...INK);
+  doc.text(`RESPONSABLE DE UNIDAD: ${v(datos.responsable_unidad)}`, margin, y + 12);
+  doc.setFont('helvetica', 'normal');
+  const persLines = doc.splitTextToSize(`PERSONAL: ${v(datos.personal)}`, contentW - 165);
+  doc.text(persLines, margin, y + 26);
+
+  // Recuadro Firma y sello a la derecha
+  const boxX = pageW - margin - 150;
+  doc.setDrawColor(...INK);
+  doc.roundedRect(boxX, y, 150, 56, 4, 4, 'S');
+  doc.line(boxX + 12, y + 40, boxX + 138, y + 40);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text('Firma y sello', boxX + 75, y + 51, { align: 'center' });
+
+  if (evidencias.length > 0) {
+    y += 66;
+    y = ensureSpace(doc, y, 60, headerOpts);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.text(`Evidencias fotográficas adjuntas (${evidencias.length}):`, margin, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(evidencias.map((e) => e.nombre_archivo).join(', '), margin, y + 11, { maxWidth: contentW });
+  }
+}
+
+// =====================================================================
+// FORMATO 3: ACTA OFICIAL DE INCENDIOS
+// =====================================================================
+function renderActaIncendios(
+  doc: jsPDF,
+  acta: EmergenciaRow,
+  datos: ActaIncendiosDatos,
+  evidencias: EvidenciaResumenPdf[],
+) {
+  const margin = 34;
+  const pageW = doc.internal.pageSize.getWidth();
+  const contentW = pageW - margin * 2;
+  const tiempos = tiemposSalidaPrincipal(acta);
+  const actaRef = acta.numero_acta?.trim() || `#${acta.id}`;
+  const headerOpts = { tituloSeccion: 'ACTA OFICIAL DE INCENDIOS' };
+
+  let y = dibujarEncabezadoOficial(doc, headerOpts);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(...INK);
+  doc.text(
+    `INCENDIOS:   ${chk(datos.subtipo_vivienda)} Vivienda     ${chk(datos.subtipo_bodega)} Bodega     ${chk(datos.subtipo_industria_comercio)} Industria/Comercio     ${chk(datos.subtipo_refineria)} Refinería`,
+    margin,
+    y + 4,
+  );
+  y += 12;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.6, cellPadding: 3.4, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `Fecha: ${tiempos.fecha}`,
+        `No. Acta: ${actaRef}`,
+        `Escuadra: ${v(acta.escuadra)}`,
+      ],
+      [
+        `Hora Salida: ${tiempos.hSalida}`,
+        `Hora Llegada: ${tiempos.hLlegada}`,
+        `Hora Entrada: ${tiempos.hEntrada}`,
+      ],
+      [{ content: `Dirección: ${v(acta.direccion)}`, colSpan: 3 }],
+      [
+        { content: `Solicitante: ${v(acta.solicitante)}`, colSpan: 2 },
+        `Teléfono: ${v(acta.telefono)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Áreas #1, #2, #3
+  datos.areas.forEach((ar, idx) => {
+    const tituloArea = idx === 0 ? 'Área #1 (Afectación principal)' : `Área #${idx + 1}`;
+    const hasData =
+      idx === 0 ||
+      Boolean(ar.nombre || ar.cedula || ar.area_total_m2 || ar.area_combustionada_m2 || ar.perdidas_materiales);
+    if (!hasData && idx > 0) return;
+
+    y = ensureSpace(doc, y, 165, headerOpts);
+    y = seccionTitulo(doc, tituloArea, y, margin, contentW);
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+      body: [
+        [
+          { content: `Nombres y Apellidos: ${v(ar.nombre)}`, colSpan: 2 },
+          `Cédula: ${v(ar.cedula)}`,
+        ],
+        [
+          `Edad: ${v(ar.edad)} · Sexo: ${v(ar.sexo)}`,
+          `Área Total: ${v(ar.area_total_m2)} m²`,
+          `Área Combustionada: ${v(ar.area_combustionada_m2)} m²`,
+        ],
+        [
+          `Paredes: ${v(ar.paredes)}`,
+          `Techo: ${v(ar.techo)}`,
+          `Piso: ${v(ar.piso)}`,
+        ],
+        [{ content: `Pérdidas Materiales: ${v(ar.perdidas_materiales)}`, colSpan: 3 }],
+        [
+          `Pérdida Económica C$: ${v(ar.perdida_cordobas)}`,
+          { content: `Pérdida Económica $: ${v(ar.perdida_dolares)}`, colSpan: 2 },
+        ],
+        [
+          `Adultos: ${v(ar.adultos_total)} (H: ${v(ar.adultos_hombres)}, M: ${v(ar.adultos_mujeres)})`,
+          {
+            content: `Niños: ${v(ar.ninos_total)} (H: ${v(ar.ninos_hombres)}, M: ${v(ar.ninos_mujeres)})`,
+            colSpan: 2,
+          },
+        ],
+        ...(ar.observaciones
+          ? [[{ content: `Observaciones: ${ar.observaciones}`, colSpan: 3 }]]
+          : []),
+      ],
+    });
+    y = getLastY(doc, y) + 6;
+  });
+
+  // Incendio en Vehículo
+  y = ensureSpace(doc, y, 130, headerOpts);
+  y = seccionTitulo(doc, `Incendio en Vehículo ${chk(datos.vehiculo.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        `Tipo: ${v(datos.vehiculo.tipo)}`,
+        `Marca: ${v(datos.vehiculo.marca)}`,
+        `Placa: ${v(datos.vehiculo.placa)}`,
+        `Color: ${v(datos.vehiculo.color)}`,
+      ],
+      [{ content: `Localización: ${v(datos.vehiculo.localizacion)}`, colSpan: 4 }],
+      [{ content: `Daños materiales: ${v(datos.vehiculo.danos_materiales)}`, colSpan: 4 }],
+      [
+        { content: `Pérdida Económica C$: ${v(datos.vehiculo.perdida_cordobas)}`, colSpan: 2 },
+        { content: `Pérdida Económica $: ${v(datos.vehiculo.perdida_dolares)}`, colSpan: 2 },
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Incendio Forestal / Maleza / Vertedero / Agropecuario
+  y = ensureSpace(doc, y, 110, headerOpts);
+  y = seccionTitulo(doc, 'Incendio Forestal / Maleza / Vertedero / Agropecuario', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 3.2, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [
+        {
+          content: `${chk(datos.forestal.forestal)} Forestal     ${chk(datos.forestal.maleza)} Maleza     ${chk(datos.forestal.vertedero)} Vertedero/Basurero     ${chk(datos.forestal.agropecuario)} Agropecuario`,
+          colSpan: 3,
+        },
+      ],
+      [{ content: `Localización: ${v(datos.forestal.localizacion)}`, colSpan: 3 }],
+      [
+        `Área Combustionada: ${v(datos.forestal.area_m2)} m²`,
+        `Manzana: ${v(datos.forestal.manzana)}`,
+        `Hectárea: ${v(datos.forestal.hectarea)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Investigación + Colaboradores + Personal actuante
+  y = ensureSpace(doc, y, 210, headerOpts);
+  y = seccionTitulo(doc, 'Investigación (Incendios / Vehículo / Forestal / Maleza / Vertederos / Agropecuario)', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.6, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Origen: ${v(datos.investigacion.origen)}`],
+      [`Causa: ${v(datos.investigacion.causa)}`],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  y = seccionTitulo(doc, 'Colaboradores y personal actuante', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Colaborador', 'Detalle / Unidad', 'Medios', 'Fuerzas']],
+    headStyles: { fillColor: LIGHT_BG, textColor: INK, fontStyle: 'bold', fontSize: 7.2, cellPadding: 3 },
+    styles: { fontSize: 7.2, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: datos.colaboradores.map((c) => [c.nombre, v(c.detalle), v(c.medios), v(c.fuerzas)]),
+  });
+  y = getLastY(doc, y) + 6;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 4, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Personal Actuante (Nombres): ${v(datos.personal_actuante)}`],
+      ...(evidencias.length > 0
+        ? [[`Croquis / Evidencias adjuntas (${evidencias.length}): ${evidencias.map((e) => e.nombre_archivo).join(', ')}`]]
+        : [['* Adjuntar croquis de la vivienda / evidencias fotográficas en expediente digital.']]),
+    ],
+  });
+}
+
+// =====================================================================
+// FORMATO 4: ACTA OFICIAL DE OTRAS EMERGENCIAS
+// =====================================================================
+function renderActaOtrasEmergencias(
+  doc: jsPDF,
+  acta: EmergenciaRow,
+  datos: ActaOtrasEmergenciasDatos,
+  evidencias: EvidenciaResumenPdf[],
+) {
+  const margin = 34;
+  const pageW = doc.internal.pageSize.getWidth();
+  const contentW = pageW - margin * 2;
+  const tiempos = tiemposSalidaPrincipal(acta);
+  const actaRef = acta.numero_acta?.trim() || `#${acta.id}`;
+  const headerOpts = { tituloSeccion: 'OTRAS EMERGENCIAS' };
+
+  let y = dibujarEncabezadoOficial(doc, headerOpts);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.6, cellPadding: 3.4, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Fecha: ${tiempos.fecha}`, `No. Acta: ${actaRef}`, `Escuadra: ${v(acta.escuadra)}`],
+      [`Hora Salida: ${tiempos.hSalida}`, `Hora Llegada: ${tiempos.hLlegada}`, `Hora Entrada: ${tiempos.hEntrada}`],
+      [{ content: `Dirección: ${v(acta.direccion)}`, colSpan: 3 }],
+      [{ content: `Solicitante: ${v(acta.solicitante)}`, colSpan: 2 }, `Teléfono: ${v(acta.telefono)}`],
+      [
+        { content: `Nombres y Apellidos: ${v(datos.afectado.nombre)}`, colSpan: 3 },
+      ],
+      [`Cédula: ${v(datos.afectado.cedula)}`, `Edad: ${v(datos.afectado.edad)}`, `Sexo: ${v(datos.afectado.sexo)}`],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 1. Circuito
+  y = seccionTitulo(doc, `Circuito ${chk(datos.circuito.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Localización: ${v(datos.circuito.localizacion)}`, colSpan: 2 }, `Voltaje: ${v(datos.circuito.voltaje)}`],
+      [`No. Cable: ${v(datos.circuito.no_cable)}`, `Tipo de Línea: ${v(datos.circuito.tipo_linea)}`, `No. Transformador: ${v(datos.circuito.no_transformador)}`],
+      [`Código Cuadrilla: ${v(datos.circuito.codigo_cuadrilla)}`, { content: `Notificación: ${v(datos.circuito.notificacion)}`, colSpan: 2 }],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 2. Material Peligroso - Fuga de Gas
+  y = seccionTitulo(doc, `Material Peligroso - Fuga de Gas ${chk(datos.fuga_gas.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Marca Cilindro: ${v(datos.fuga_gas.marca_cilindro)}`, `No. de Serie: ${v(datos.fuga_gas.no_serie)}`, `Color: ${v(datos.fuga_gas.color)}`],
+      [
+        {
+          content: `Capacidad:  ${chk(datos.fuga_gas.capacidad === '10 lbs.')} 10 lbs.   ${chk(datos.fuga_gas.capacidad === '25 lbs.')} 25 lbs.   ${chk(datos.fuga_gas.capacidad === '100 lbs.')} 100 lbs.`,
+          colSpan: 3,
+        },
+      ],
+      [{ content: `Localización: ${v(datos.fuga_gas.localizacion)}`, colSpan: 3 }],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 3. Material Peligroso (Otros)
+  y = ensureSpace(doc, y, 165, headerOpts);
+  y = seccionTitulo(doc, `Material Peligroso (Otros) ${chk(datos.matpel_otros.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.3, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Localización: ${v(datos.matpel_otros.localizacion)}`, colSpan: 2 }],
+      [`Capacidad Contenedor: ${v(datos.matpel_otros.capacidad_contenedor)}`, `Riesgos: ${v(datos.matpel_otros.riesgos)}`],
+      [`Tipo de Material: ${v(datos.matpel_otros.tipo_material)}`, `Forma del Contenedor: ${v(datos.matpel_otros.forma_contenedor)}`],
+      [`No. ONU: ${v(datos.matpel_otros.no_onu)}`, `Nombre Sustancia: ${v(datos.matpel_otros.nombre_sustancia)}`],
+      [`ZAI: ${v(datos.matpel_otros.zai)}`, `ZAP: ${v(datos.matpel_otros.zap)}`],
+      [
+        {
+          content: `Diamante NFPA ${chk(datos.matpel_otros.diamante_aplica)} · Azul: ${v(datos.matpel_otros.diamante_azul)} · Rojo: ${v(datos.matpel_otros.diamante_rojo)} · Amarillo: ${v(datos.matpel_otros.diamante_amarillo)} · Blanco: ${v(datos.matpel_otros.diamante_blanco)}`,
+          colSpan: 2,
+        },
+      ],
+      [
+        `Placa/Etiqueta ${chk(datos.matpel_otros.placa_aplica)} · Color: ${v(datos.matpel_otros.placa_color)} · Clase de Riesgo: ${v(datos.matpel_otros.placa_clase_riesgo)}`,
+        `Panel Seguridad ${chk(datos.matpel_otros.panel_aplica)} · Cód. Riesgo: ${v(datos.matpel_otros.panel_codigo_riesgo)} · N° ONU: ${v(datos.matpel_otros.panel_numero_onu)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 4. Control y Exterminio de Abejas
+  y = ensureSpace(doc, y, 95, headerOpts);
+  y = seccionTitulo(doc, `Control y Exterminio de Abejas ${chk(datos.abejas.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Localización: ${v(datos.abejas.localizacion)}`, colSpan: 2 }],
+      [
+        `Adultos: ${v(datos.abejas.adultos_total)} (H: ${v(datos.abejas.adultos_hombres)}, M: ${v(datos.abejas.adultos_mujeres)})`,
+        `Niños: ${v(datos.abejas.ninos_total)} (H: ${v(datos.abejas.ninos_hombres)}, M: ${v(datos.abejas.ninos_mujeres)})`,
+      ],
+      [{ content: `Observaciones: ${v(datos.abejas.observaciones)}`, colSpan: 2 }],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 5. Derrumbe
+  y = ensureSpace(doc, y, 120, headerOpts);
+  y = seccionTitulo(doc, `Derrumbe ${chk(datos.derrumbe.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [{ content: `Localización: ${v(datos.derrumbe.localizacion)}`, colSpan: 3 }],
+      [
+        { content: `Adultos: ${v(datos.derrumbe.adultos_total)} (H: ${v(datos.derrumbe.adultos_hombres)}, M: ${v(datos.derrumbe.adultos_mujeres)})`, colSpan: 2 },
+        `Niños: ${v(datos.derrumbe.ninos_total)} (H: ${v(datos.derrumbe.ninos_hombres)}, M: ${v(datos.derrumbe.ninos_mujeres)})`,
+      ],
+      [
+        {
+          content: `Evento relacionado:  ${chk(datos.derrumbe.evento_transito)} Accidente de tránsito   ${chk(datos.derrumbe.evento_prehospitalaria)} Atención prehospitalaria   ${chk(datos.derrumbe.evento_na)} N/A`,
+          colSpan: 3,
+        },
+      ],
+      [
+        `Rescate Persona: ${v(datos.derrumbe.rescate_persona)}`,
+        `Animal: ${v(datos.derrumbe.rescate_animal)}`,
+        `Cadáver: ${v(datos.derrumbe.rescate_cadaver)}`,
+      ],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // 6. Animal / Reptil + 7. Recuperación de Cadáver + Otro tipo
+  y = ensureSpace(doc, y, 155, headerOpts);
+  y = seccionTitulo(doc, `Animal / Reptil ${chk(datos.animal_reptil.aplica)} · Recuperación de Cadáver ${chk(datos.cadaver.aplica)}`, y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.4, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Tipo de Animal/Reptil: ${v(datos.animal_reptil.tipo)}`, `Localización: ${v(datos.animal_reptil.localizacion)}`],
+      [{ content: `Observaciones Animal/Reptil: ${v(datos.animal_reptil.observaciones)}`, colSpan: 2 }],
+      [`Cadáver · Localización: ${v(datos.cadaver.localizacion)}`, `Posición: ${v(datos.cadaver.posicion)} · Sexo: ${v(datos.cadaver.sexo)}`],
+      [`Vestimenta: ${v(datos.cadaver.vestimenta)}`, `Señas particulares: ${v(datos.cadaver.senas_particulares)}`],
+      [{ content: `Mencione otro tipo de emergencia: ${v(datos.otro_tipo_emergencia)}`, colSpan: 2 }],
+    ],
+  });
+  y = getLastY(doc, y) + 6;
+
+  // Colaboradores + Refuerzo / Personal actuante
+  y = ensureSpace(doc, y, 160, headerOpts);
+  y = seccionTitulo(doc, 'Colaboradores y refuerzo (personal actuante)', y, margin, contentW);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Colaborador', 'Detalle / Unidad', 'Medios', 'Fuerzas']],
+    headStyles: { fillColor: LIGHT_BG, textColor: INK, fontStyle: 'bold', fontSize: 7.2, cellPadding: 3 },
+    styles: { fontSize: 7.2, cellPadding: 3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: datos.colaboradores.map((c) => [c.nombre, v(c.detalle), v(c.medios), v(c.fuerzas)]),
+  });
+  y = getLastY(doc, y) + 6;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 4, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [
+      [`Refuerzo / Personal Actuante (Nombres): ${v(datos.personal_actuante)}`],
+      ...(evidencias.length > 0
+        ? [[`Evidencias adjuntas (${evidencias.length}): ${evidencias.map((e) => e.nombre_archivo).join(', ')}`]]
+        : []),
+    ],
+  });
+}
+
 /**
- * Genera el Acta Oficial Individual en formato A4 vertical con encabezado institucional
- * del BCBM, datos legales/técnicos, detalle de unidades y tripulación, evidencias y
- * bloques de firma (Operador de Cabina, Jefe de Turno, Comandancia).
+ * Genera el Acta Oficial BCBM en formato PDF A4 vertical siguiendo exactamente
+ * una de las 4 plantillas oficiales: Unidad M-20, Unidad M-19, Incendios u Otras Emergencias.
  */
 export function generarActaOficialPdf(
   acta: EmergenciaRow,
   evidencias: EvidenciaResumenPdf[] = [],
 ): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-  const pageW = doc.internal.pageSize.getWidth();
-  const pageH = doc.internal.pageSize.getHeight();
-  const margin = 38;
-  const contentW = pageW - margin * 2;
-  const actaRef = acta.numero_acta?.trim() ? acta.numero_acta : `#${acta.id}`;
+  const formato: FormatoActaOficial = sugerirFormatoActa(acta);
+  const actaRef = acta.numero_acta?.trim() || `#${acta.id}`;
 
-  // Encabezado institucional
-  doc.setFillColor(...CRIMSON);
-  doc.rect(0, 0, pageW, 74, 'F');
-  doc.setFillColor(...GOLD);
-  doc.rect(0, 74, pageW, 3.5, 'F');
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text('BENEMÉRITO CUERPO DE BOMBEROS DE MANAGUA', margin, 29);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('ACTA OFICIAL DE ATENCIÓN DE EMERGENCIA · CABINA DE DESPACHO', margin, 47);
-  doc.setFontSize(8);
-  doc.setTextColor(235, 210, 212);
-  doc.text(`Emitido: ${formatearFechaHora(ahoraManaguaIso())} (America/Managua)`, margin, 62);
-
-  // Recuadro N.° de acta a la derecha
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(pageW - margin - 125, 16, 125, 42, 4, 4, 'F');
-  doc.setTextColor(...CRIMSON);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.text('N.° DE ACTA', pageW - margin - 62.5, 30, { align: 'center' });
-  doc.setFontSize(13);
-  doc.text(actaRef, pageW - margin - 62.5, 49, { align: 'center' });
-
-  let y = 94;
-
-  const seccionTitulo = (titulo: string) => {
-    if (y > pageH - 120) {
-      doc.addPage();
-      y = 44;
-    }
-    doc.setFillColor(245, 247, 249);
-    doc.rect(margin, y, contentW, 18, 'F');
-    doc.setDrawColor(...CRIMSON);
-    doc.setLineWidth(2);
-    doc.line(margin, y, margin, y + 18);
-    doc.setTextColor(...CRIMSON);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(titulo, margin + 8, y + 12.5);
-    y += 24;
-  };
-
-  // 1. Identificación del incidente
-  seccionTitulo('1. DATOS GENERALES DEL INCIDENTE');
-  autoTable(doc, {
-    startY: y,
-    margin: { left: margin, right: margin },
-    theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 4.5, textColor: INK, lineColor: [220, 226, 232] },
-    columnStyles: {
-      0: { fontStyle: 'bold', fillColor: [250, 251, 252], cellWidth: 105 },
-      1: { cellWidth: contentW / 2 - 105 },
-      2: { fontStyle: 'bold', fillColor: [250, 251, 252], cellWidth: 105 },
-      3: { cellWidth: contentW / 2 - 105 },
-    },
-    body: [
-      [
-        'Tipo de emergencia',
-        acta.tipo_nombre || 'Sin clasificar',
-        'Estado / Resultado',
-        `${ESTADO_EMERGENCIA_LABELS[acta.estado]}${acta.resultado ? ` · ${RESULTADO_LABELS[acta.resultado]}` : ''}`,
-      ],
-      [
-        'Fecha y hora apertura',
-        formatearFechaHora(acta.fecha_hora),
-        'Fecha y hora cierre',
-        formatearFechaHora(acta.fecha_cierre, 'Abierta'),
-      ],
-      [
-        'Prioridad',
-        acta.prioridad ? PRIORIDAD_LABELS[acta.prioridad] : 'Sin definir',
-        'Escuadra',
-        acta.escuadra || 'Sin especificar',
-      ],
-      [
-        'Solicitante',
-        acta.solicitante || 'No registrado',
-        'Teléfono',
-        acta.telefono || 'No registrado',
-      ],
-      [
-        'Dirección / Lugar',
-        { content: acta.direccion || 'Sin dirección especificada', colSpan: 3 },
-      ],
-      [
-        'Coordenadas GPS',
-        acta.latitud !== null && acta.longitud !== null
-          ? `${acta.latitud.toFixed(6)}, ${acta.longitud.toFixed(6)}`
-          : 'No georreferenciada',
-        'Registrado por',
-        acta.registrado_por_username || `#${acta.registrado_por}`,
-      ],
-    ],
-  });
-  y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 100;
-  y += 12;
-
-  // 2. Datos legales, afectados y atención prehospitalaria
-  seccionTitulo('2. DATOS TÉCNICOS, AFECTADOS Y TRASLADO HOSPITALARIO');
-  const hospInfo = acta.hospital_codigo
-    ? HOSPITALES_MANAGUA.find((h) => h.codigo === acta.hospital_codigo)
-    : null;
-  const hospTexto = acta.hospital_codigo
-    ? `${acta.hospital_codigo} — ${hospInfo?.nombre ?? ''}${acta.hospital_detalle ? ` (${acta.hospital_detalle})` : ''}`
-    : 'Sin traslado / No aplica';
-
-  autoTable(doc, {
-    startY: y,
-    margin: { left: margin, right: margin },
-    theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 4.5, textColor: INK, lineColor: [220, 226, 232] },
-    columnStyles: {
-      0: { fontStyle: 'bold', fillColor: [250, 251, 252], cellWidth: 118 },
-      1: { cellWidth: contentW / 2 - 118 },
-      2: { fontStyle: 'bold', fillColor: [250, 251, 252], cellWidth: 118 },
-      3: { cellWidth: contentW / 2 - 118 },
-    },
-    body: [
-      [
-        'Propietario / Afectado',
-        acta.afectado_nombre || 'No especificado',
-        'Cédula / ID',
-        acta.afectado_cedula || 'No registrada',
-      ],
-      [
-        'Personas atendidas',
-        String(acta.personas_atendidas ?? 0),
-        'Lesionadas',
-        String(acta.personas_lesionadas ?? 0),
-      ],
-      [
-        'Evacuadas',
-        String(acta.personas_evacuadas ?? 0),
-        'Fallecidas',
-        String(acta.personas_fallecidas ?? 0),
-      ],
-      [
-        'Traslado / Código H',
-        { content: hospTexto, colSpan: 3 },
-      ],
-      [
-        'Causa probable',
-        { content: acta.causa_probable || 'Por determinar / No especificada', colSpan: 3 },
-      ],
-      [
-        'Daños estimados',
-        { content: acta.danos_estimados || 'Sin valoración registrada', colSpan: 3 },
-      ],
-      [
-        'Instituciones de apoyo',
-        { content: acta.instituciones_apoyo || 'Ninguna registrada', colSpan: 3 },
-      ],
-    ],
-  });
-  y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 110;
-  y += 12;
-
-  // 3. Relato inicial e informe final
-  seccionTitulo('3. DESCRIPCIÓN INICIAL E INFORME FINAL');
-  autoTable(doc, {
-    startY: y,
-    margin: { left: margin, right: margin },
-    theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 5, textColor: INK, lineColor: [220, 226, 232] },
-    columnStyles: {
-      0: { fontStyle: 'bold', fillColor: [250, 251, 252], cellWidth: 118 },
-    },
-    body: [
-      ['Descripción inicial (llamada)', acta.descripcion || 'Sin descripción inicial'],
-      ['Informe final de cierre', acta.descripcion_final || 'Pendiente de cierre'],
-    ],
-  });
-  y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 60;
-  y += 12;
-
-  // 4. Unidades despachadas y tripulación
-  seccionTitulo('4. UNIDADES DESPACHADAS, HORARIOS Y TRIPULACIÓN');
-  const salidas = acta.salidas ?? [];
-  if (salidas.length === 0) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...MUTED);
-    doc.text('Esta emergencia no registra salidas de unidades despachadas.', margin + 4, y + 6);
-    y += 20;
+  if (formato === 'AMBULANCIA_M20' || formato === 'AMBULANCIA_M19') {
+    const datos = crearDatosAmbulancia(formato, acta, acta.acta_datos);
+    renderActaAmbulancia(doc, acta, formato, datos, evidencias);
+    piePaginas(doc, actaRef, formato === 'AMBULANCIA_M20' ? 'Acta Unidad M-20' : 'Acta Unidad M-19');
+  } else if (formato === 'INCENDIOS') {
+    const datos = crearDatosIncendios(acta, acta.acta_datos);
+    renderActaIncendios(doc, acta, datos, evidencias);
+    piePaginas(doc, actaRef, 'Acta de Incendios');
   } else {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      headStyles: { fillColor: CRIMSON, textColor: 255, fontSize: 8, fontStyle: 'bold' },
-      styles: { fontSize: 7.8, cellPadding: 4, textColor: INK, lineColor: [220, 226, 232] },
-      head: [['Unidad', 'Salida', 'Llegada', 'Retorno', 'Operador / Jefe', 'Tripulación']],
-      body: salidas.map((s) => [
-        s.unidad_codigo,
-        formatearFechaHora(s.salida, '—', false),
-        formatearFechaHora(s.llegada, 'Pendiente', false),
-        formatearFechaHora(s.retorno, 'Pendiente', false),
-        `${s.operador.nombre}${s.jefe ? `\nJefe: ${s.jefe.nombre}` : ''}`,
-        s.participantes.map((p) => p.nombre).join(', '),
-      ]),
-    });
-    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 60;
-    y += 12;
-  }
-
-  // 5. Evidencias adjuntas registradas (si existen)
-  if (evidencias.length > 0) {
-    seccionTitulo(`5. EVIDENCIAS ADJUNTAS EN EXPEDIENTE (${evidencias.length})`);
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      headStyles: { fillColor: [70, 85, 96], textColor: 255, fontSize: 8 },
-      styles: { fontSize: 8, cellPadding: 4, textColor: INK },
-      head: [['Archivo', 'Descripción', 'Fecha', 'Subido por']],
-      body: evidencias.map((ev) => [
-        ev.nombre_archivo,
-        ev.descripcion || '—',
-        formatearFechaHora(ev.subido_en, '—', false),
-        ev.subido_por_username,
-      ]),
-    });
-    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 50;
-    y += 14;
-  }
-
-  // Bloque de 3 firmas oficiales
-  if (y > pageH - 115) {
-    doc.addPage();
-    y = 60;
-  } else {
-    y = Math.max(y + 18, pageH - 115);
-  }
-
-  const colW = (contentW - 24) / 3;
-  const firmas = [
-    {
-      cargo: 'Operador de Cabina',
-      nombre: acta.registrado_por_username || '______________________',
-    },
-    {
-      cargo: 'Jefe de Turno',
-      nombre: acta.jefe_turno_nombre || '______________________',
-    },
-    {
-      cargo: 'Comandancia / Vo. Bo.',
-      nombre: 'Benemérito Cuerpo de Bomberos',
-    },
-  ];
-
-  firmas.forEach((f, idx) => {
-    const x = margin + idx * (colW + 12);
-    doc.setDrawColor(120, 132, 142);
-    doc.setLineWidth(0.8);
-    doc.line(x + 8, y + 36, x + colW - 8, y + 36);
-    doc.setTextColor(...INK);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.text(f.cargo, x + colW / 2, y + 48, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(...MUTED);
-    doc.text(f.nombre, x + colW / 2, y + 59, { align: 'center' });
-  });
-
-  // Pie de página en todas las hojas
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setFontSize(7.5);
-    doc.setTextColor(...MUTED);
-    doc.text(
-      `BCBM Systems · Acta Oficial ${actaRef} · Documento institucional de respaldo`,
-      margin,
-      pageH - 18,
-    );
-    doc.text(`Página ${p} de ${totalPages}`, pageW - margin, pageH - 18, { align: 'right' });
+    const datos = crearDatosOtrasEmergencias(acta, acta.acta_datos);
+    renderActaOtrasEmergencias(doc, acta, datos, evidencias);
+    piePaginas(doc, actaRef, 'Acta de Otras Emergencias');
   }
 
   return Buffer.from(doc.output('arraybuffer'));

@@ -61,7 +61,7 @@ import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
 import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
-import { DatosActaPanel } from './DatosActaPanel';
+import { ActaOficialPanel } from './ActaOficialPanel';
 import { DespachoView } from './DespachoView';
 
 function tonoEstadoEmergencia(e: EstadoEmergenciaDb): 'warning' | 'ok' | 'neutral' {
@@ -1739,9 +1739,9 @@ export function EmergenciasView() {
               </div>
             )}
 
-            {/* Datos técnicos/legales + Acta Oficial PDF */}
-            <DatosActaPanel
-              key={`datos-${detalleActa.id}-${detalleActa.version}`}
+            {/* 4 Actas Oficiales BCBM (M-20, M-19, Incendios, Otras Emergencias) + PDF Oficial */}
+            <ActaOficialPanel
+              key={`acta-${detalleActa.id}-${detalleActa.version}-${detalleActa.acta_formato ?? ''}`}
               acta={detalleActa}
               onSaved={() => {
                 void cargar(true);

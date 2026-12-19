@@ -92,6 +92,8 @@ export interface EmergenciaRow {
   danos_estimados?: string | null;
   instituciones_apoyo?: string | null;
   jefe_turno_nombre?: string | null;
+  acta_formato?: 'AMBULANCIA_M20' | 'AMBULANCIA_M19' | 'INCENDIOS' | 'OTRAS_EMERGENCIAS' | null;
+  acta_datos?: Record<string, unknown> | null;
   salidas?: SalidaView[];
   asignaciones_legadas?: AsignacionLegadaRow[];
 }

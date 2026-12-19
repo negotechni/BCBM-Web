@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       .select(
         `id, version, tipo_id, direccion, descripcion, prioridad, estado, fecha_hora, fecha_cierre,
          registrado_por, numero_acta, escuadra, solicitante, telefono, descripcion_final, resultado,
-         latitud, longitud,
+         latitud, longitud, acta_formato,
          tipo:tipo_id(nombre),
          usuario:registrado_por(username)`,
       )
@@ -70,6 +70,7 @@ export async function GET(request: Request) {
         resultado: r.resultado,
         latitud: r.latitud,
         longitud: r.longitud,
+        acta_formato: r.acta_formato ?? null,
       };
     });
 
