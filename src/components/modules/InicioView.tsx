@@ -107,12 +107,12 @@ const ESTADO_UNIDAD_STYLE: Record<
 };
 
 const NOVEDAD_CAT_LABELS: Record<string, string> = {
-  OPERATIVA: 'Operativa',
-  FLOTA: 'Flota',
-  PERSONAL: 'Personal',
-  EQUIPO: 'Equipo',
-  CONSIGNA: 'Consigna',
-  GENERAL: 'General',
+  LLAMADA_INFORMATIVA: 'Llamada informativa',
+  FALSA_LLAMADA: 'Falsa llamada',
+  PRUEBA_RADIO: 'Prueba de radio',
+  HIDRANTE: 'Hidrante',
+  NOVEDAD_ESTACION: 'Novedad de estación',
+  OTRO: 'Otro',
 };
 
 function tonoEmergenciaDashboard(estado: EstadoEmergenciaDb): 'ok' | 'warning' | 'danger' {
