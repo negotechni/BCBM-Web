@@ -92,6 +92,8 @@ BEGIN
 END;
 $$;
 
+GRANT SELECT ON TABLE unidad_ubicacion TO authenticated;
+GRANT ALL ON TABLE unidad_ubicacion TO service_role;
 GRANT EXECUTE ON FUNCTION rpc_gps_reportar_ubicacion(INT, DOUBLE PRECISION, DOUBLE PRECISION, NUMERIC, NUMERIC, NUMERIC, SMALLINT) TO authenticated;
 GRANT EXECUTE ON FUNCTION rpc_gps_detener_ubicacion(INT) TO authenticated;
 
