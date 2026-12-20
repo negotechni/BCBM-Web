@@ -17,7 +17,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid INT;
+  v_user public.usuario;
   v_datos JSONB := COALESCE(p_acta_datos, '{}'::jsonb);
   v_afectado_nombre VARCHAR;
   v_afectado_cedula VARCHAR;
@@ -25,7 +25,7 @@ DECLARE
   v_causa_probable VARCHAR;
   v_jefe_turno VARCHAR;
 BEGIN
-  v_uid := bcbm_exigir_cabina();
+  v_user := public.bcbm_exigir_cabina();
 
   IF p_acta_formato NOT IN ('AMBULANCIA_M20', 'AMBULANCIA_M19', 'INCENDIOS', 'OTRAS_EMERGENCIAS') THEN
     RAISE EXCEPTION 'Formato de acta oficial inválido: %.', COALESCE(p_acta_formato, 'NULL');

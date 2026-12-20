@@ -21,7 +21,7 @@ CREATE POLICY "unidad_ubicacion_select_auth"
   ON unidad_ubicacion
   FOR SELECT
   TO authenticated
-  USING (bcbm_usuario_actual() IS NOT NULL);
+  USING ((public.bcbm_usuario_actual()).id IS NOT NULL);
 
 CREATE OR REPLACE FUNCTION rpc_gps_reportar_ubicacion(
   p_unidad_id INT,
@@ -38,9 +38,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid INT;
+  v_user public.usuario;
 BEGIN
-  v_uid := bcbm_exigir_usuario();
+  v_user := public.bcbm_exigir_usuario();
 
   IF NOT EXISTS (SELECT 1 FROM unidad WHERE id = p_unidad_id) THEN
     RAISE EXCEPTION 'La unidad seleccionada no existe.';
@@ -58,7 +58,7 @@ BEGIN
     CASE WHEN p_rumbo IS NOT NULL AND p_rumbo >= 0 AND p_rumbo <= 360 THEN round(p_rumbo, 1) ELSE NULL END,
     CASE WHEN p_precision_m IS NOT NULL AND p_precision_m >= 0 THEN round(p_precision_m, 1) ELSE NULL END,
     CASE WHEN p_bateria_pct IS NOT NULL AND p_bateria_pct BETWEEN 0 AND 100 THEN p_bateria_pct ELSE NULL END,
-    v_uid,
+    v_user.id,
     bcbm_now_managua()
   )
   ON CONFLICT (unidad_id) DO UPDATE SET
@@ -81,9 +81,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid INT;
+  v_user public.usuario;
 BEGIN
-  v_uid := bcbm_exigir_usuario();
+  v_user := public.bcbm_exigir_usuario();
 
   UPDATE unidad_ubicacion
      SET activo = false,
