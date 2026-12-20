@@ -17,7 +17,6 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_rol VARCHAR;
   v_uid INT;
   v_datos JSONB := COALESCE(p_acta_datos, '{}'::jsonb);
   v_afectado_nombre VARCHAR;
@@ -26,10 +25,7 @@ DECLARE
   v_causa_probable VARCHAR;
   v_jefe_turno VARCHAR;
 BEGIN
-  SELECT id, rol INTO v_uid, v_rol FROM bcbm_current_user();
-  IF v_uid IS NULL OR v_rol NOT IN ('ADMIN', 'DESPACHADOR') THEN
-    RAISE EXCEPTION 'No tienes permiso para guardar actas oficiales de emergencia.';
-  END IF;
+  v_uid := bcbm_exigir_cabina();
 
   IF p_acta_formato NOT IN ('AMBULANCIA_M20', 'AMBULANCIA_M19', 'INCENDIOS', 'OTRAS_EMERGENCIAS') THEN
     RAISE EXCEPTION 'Formato de acta oficial inválido: %.', COALESCE(p_acta_formato, 'NULL');

@@ -16,6 +16,7 @@ import {
   MapPin,
   Menu,
   Monitor,
+  Navigation,
   Package,
   Radio,
   Settings,
@@ -72,6 +73,7 @@ const NAV_GROUPS: NavGroup[] = [
     roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'],
     items: [
       { href: '/unidades', label: 'Unidades y dotación', sectionTitle: 'Unidades y dotación', icon: Truck, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
+      { href: '/rastreo', label: 'GPS de unidad', sectionTitle: 'Rastreo GPS en vivo', icon: Navigation, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
       { href: '/personal', label: 'Personal', sectionTitle: 'Personal', icon: Users, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
       { href: '/equipos', label: 'Equipos', sectionTitle: 'Inventario de equipos', icon: Package, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
       { href: '/mantenimiento', label: 'Mantenimiento', sectionTitle: 'Mantenimiento', icon: Wrench, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },

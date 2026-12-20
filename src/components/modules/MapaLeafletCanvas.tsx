@@ -8,16 +8,20 @@ import {
   BCBM_ESTACION_CENTRAL,
   ESTADO_EMERGENCIA_LABELS,
   ESTADO_HIDRANTE_LABELS,
+  ESTADO_UNIDAD_LABELS,
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
-import { urlGoogleMaps, urlWaze } from '@/lib/domain/cabina-helpers';
+import { segundosDesdeManagua, urlGoogleMaps, urlWaze } from '@/lib/domain/cabina-helpers';
+import { formatearFechaHora } from '@/lib/domain/datetime';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
 import type {
   EstadoEmergenciaDb,
+  EstadoUnidad,
   HidranteRow,
   PrioridadEmergencia,
   SalidaView,
+  UnidadUbicacionLive,
 } from '@/lib/domain/types';
 
 export interface DistritoProps {
@@ -73,13 +77,23 @@ function colorHidrante(estado: HidranteRow['estado']): string {
   return '#b8242c';
 }
 
+function colorUnidadGps(estado: EstadoUnidad, reciente: boolean): string {
+  if (!reciente) return '#64748b';
+  if (estado === 'EN_EMERGENCIA') return '#b8242c';
+  if (estado === 'EN_SERVICIO') return '#2563eb';
+  if (estado === 'MANTENIMIENTO') return '#d97706';
+  return '#15803d';
+}
+
 export default function MapaLeafletCanvas({
   emergencias,
   hidrantes,
+  ubicacionesUnidades,
   mostrarDistritos,
   mostrarHospitales,
   mostrarHidrantes,
   mostrarEstacion,
+  mostrarUnidadesGps,
   modoMarcarHidrante,
   focusCoord,
   onMapClick,
@@ -87,10 +101,12 @@ export default function MapaLeafletCanvas({
 }: {
   emergencias: MapaEmergenciaItem[];
   hidrantes: HidranteRow[];
+  ubicacionesUnidades: UnidadUbicacionLive[];
   mostrarDistritos: boolean;
   mostrarHospitales: boolean;
   mostrarHidrantes: boolean;
   mostrarEstacion: boolean;
+  mostrarUnidadesGps: boolean;
   modoMarcarHidrante: boolean;
   focusCoord: { lat: number; lon: number; zoom?: number; key: number } | null;
   onMapClick: (lat: number, lon: number) => void;
@@ -370,7 +386,61 @@ export default function MapaLeafletCanvas({
         )
         .addTo(group);
     }
-  }, [emergencias, hidrantes, mostrarEstacion, mostrarHidrantes, mostrarHospitales]);
+
+    // 5. Unidades BCBM con GPS en tiempo real (máxima visibilidad operativa)
+    if (mostrarUnidadesGps) {
+      const ahoraMs = Date.now();
+      for (const u of ubicacionesUnidades) {
+        const segs = segundosDesdeManagua(u.actualizado_en, ahoraMs);
+        const reciente = segs <= 120;
+        const bg = colorUnidadGps(u.unidad_estado, reciente);
+        const halo =
+          reciente && u.unidad_estado === 'EN_EMERGENCIA'
+            ? 'box-shadow:0 0 0 6px rgba(184,36,44,0.32), 0 3px 10px rgba(0,0,0,0.45);'
+            : reciente
+              ? 'box-shadow:0 0 0 4px rgba(21,128,61,0.25), 0 3px 10px rgba(0,0,0,0.38);'
+              : 'box-shadow:0 2px 6px rgba(0,0,0,0.3);opacity:0.82;';
+        const uIcon = L.divIcon({
+          className: 'bcbm-leaflet-icon',
+          html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${bg};border:2px solid #ffffff;color:#ffffff;font-family:Segoe UI,sans-serif;font-weight:800;font-size:11px;white-space:nowrap;${halo}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg><span>${esc(u.unidad_codigo)}</span></div>`,
+          iconSize: [74, 26],
+          iconAnchor: [37, 13],
+        });
+
+        const velTxt = u.velocidad_kmh !== null ? `${u.velocidad_kmh} km/h` : '0 km/h';
+        const precTxt = u.precision_m !== null ? `±${Math.round(u.precision_m)} m` : '—';
+        const batTxt = u.bateria_pct !== null ? ` · Bat. ${u.bateria_pct}%` : '';
+        const haceTxt =
+          segs < 10
+            ? 'Ahora mismo'
+            : segs < 60
+              ? `Hace ${segs} s`
+              : `Hace ${Math.floor(segs / 60)} min`;
+
+        L.marker([u.latitud, u.longitud], { icon: uIcon, zIndexOffset: 750 })
+          .bindPopup(
+            `<div style="font-family:Segoe UI,sans-serif;min-width:215px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-weight:800;font-size:14px;color:#20282f;">${esc(u.unidad_codigo)}</span>
+                <span style="padding:1px 7px;border-radius:9999px;background:${bg};color:#fff;font-size:10px;font-weight:700;">${esc(ESTADO_UNIDAD_LABELS[u.unidad_estado])}</span>
+              </div>
+              <div style="font-size:11px;color:#546470;margin-top:2px;">${esc(u.unidad_tipo)}</div>
+              <div style="font-size:11px;color:#20282f;margin-top:5px;">
+                <strong>Velocidad:</strong> ${esc(velTxt)} · <strong>Precisión:</strong> ${esc(precTxt)}${esc(batTxt)}
+              </div>
+              <div style="font-size:11px;color:#697580;margin-top:3px;">
+                <strong>GPS por:</strong> ${esc(u.reportado_por_username)} · ${esc(haceTxt)} (${esc(formatearFechaHora(u.actualizado_en, '—', false))})
+              </div>
+              <div style="margin-top:8px;display:flex;gap:10px;">
+                <a href="${urlGoogleMaps(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
+                <a href="${urlWaze(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+              </div>
+            </div>`,
+          )
+          .addTo(group);
+      }
+    }
+  }, [emergencias, hidrantes, ubicacionesUnidades, mostrarEstacion, mostrarHidrantes, mostrarHospitales, mostrarUnidadesGps]);
 
   return (
     <div

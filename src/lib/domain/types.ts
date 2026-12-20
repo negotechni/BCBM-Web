@@ -219,6 +219,22 @@ export interface HidranteRow {
   actualizado_en: string;
 }
 
+export interface UnidadUbicacionLive {
+  unidad_id: number;
+  unidad_codigo: string;
+  unidad_tipo: string;
+  unidad_estado: EstadoUnidad;
+  activo: boolean;
+  latitud: number;
+  longitud: number;
+  velocidad_kmh: number | null;
+  rumbo: number | null;
+  precision_m: number | null;
+  bateria_pct: number | null;
+  reportado_por_username: string;
+  actualizado_en: string;
+}
+
 export interface EvidenciaRow {
   id: number;
   entidad: 'EMERGENCIA' | 'MANTENIMIENTO';

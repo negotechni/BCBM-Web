@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
@@ -15,9 +16,11 @@ import {
   MapPin,
   Navigation,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Trash2,
+  Truck,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
@@ -37,7 +40,7 @@ import {
 import { formatearFechaHora } from '@/lib/domain/datetime';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
-import type { EstadoHidrante, HidranteRow } from '@/lib/domain/types';
+import type { EstadoHidrante, HidranteRow, UnidadUbicacionLive } from '@/lib/domain/types';
 import { useCabinaRealtime } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
@@ -61,6 +64,7 @@ const MapaLeafletCanvas = dynamic(() => import('./MapaLeafletCanvas'), {
 export function MapaOperativoView() {
   const [emergencias, setEmergencias] = useState<MapaEmergenciaItem[]>([]);
   const [hidrantes, setHidrantes] = useState<HidranteRow[]>([]);
+  const [ubicacionesUnidades, setUbicacionesUnidades] = useState<UnidadUbicacionLive[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
@@ -70,6 +74,7 @@ export function MapaOperativoView() {
   const [mostrarHospitales, setMostrarHospitales] = useState(true);
   const [mostrarHidrantes, setMostrarHidrantes] = useState(true);
   const [mostrarEstacion, setMostrarEstacion] = useState(true);
+  const [mostrarUnidadesGps, setMostrarUnidadesGps] = useState(true);
   const [modoMarcarHidrante, setModoMarcarHidrante] = useState(false);
   const [focusCoord, setFocusCoord] = useState<{
     lat: number;
@@ -104,9 +109,11 @@ export function MapaOperativoView() {
       const res = await apiFetch<{
         emergencias: MapaEmergenciaItem[];
         hidrantes: HidranteRow[];
+        ubicacionesUnidades?: UnidadUbicacionLive[];
       }>(`/api/mapa?incluirCerradas=${incluirCerradas}`);
       setEmergencias(res.emergencias);
       setHidrantes(res.hidrantes);
+      setUbicacionesUnidades(res.ubicacionesUnidades ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo consultar el mapa operativo.');
     } finally {
@@ -119,7 +126,7 @@ export function MapaOperativoView() {
   }, [cargar]);
 
   useCabinaRealtime({
-    tablas: ['emergencia', 'salida_unidad', 'hidrante'],
+    tablas: ['emergencia', 'salida_unidad', 'hidrante', 'unidad_ubicacion'],
     onChange: () => {
       void cargar(true);
     },
@@ -244,6 +251,14 @@ export function MapaOperativoView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/rastreo"
+            className="bcbm-btn bcbm-btn-secondary border-[#bde0cb] bg-[#f4fbf7] text-[#1c6b42] hover:bg-[#e5f6ec]"
+            title="Transmitir GPS en vivo desde este teléfono o dispositivo"
+          >
+            <Radio className="h-4 w-4 text-[#1f8a52]" />
+            <span>Transmitir GPS</span>
+          </Link>
           <button
             type="button"
             onClick={() =>
@@ -305,6 +320,15 @@ export function MapaOperativoView() {
             <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
               <input
                 type="checkbox"
+                checked={mostrarUnidadesGps}
+                onChange={(e) => setMostrarUnidadesGps(e.target.checked)}
+                className="h-4 w-4 accent-[#15803d]"
+              />
+              <span>Unidades GPS en vivo ({ubicacionesUnidades.length})</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#34414c]">
+              <input
+                type="checkbox"
                 checked={mostrarDistritos}
                 onChange={(e) => setMostrarDistritos(e.target.checked)}
                 className="h-4 w-4 accent-[#2563eb]"
@@ -355,6 +379,33 @@ export function MapaOperativoView() {
           </div>
         </div>
 
+        {/* Botones rápidos de unidades transmitiendo GPS ahora mismo */}
+        {ubicacionesUnidades.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f3] pt-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#15803d] mr-1">
+              <Truck className="h-3.5 w-3.5" />
+              Unidades en vivo:
+            </span>
+            {ubicacionesUnidades.map((u) => (
+              <button
+                key={u.unidad_id}
+                type="button"
+                onClick={() => {
+                  setMostrarUnidadesGps(true);
+                  setFocusCoord({ lat: u.latitud, lon: u.longitud, zoom: 16, key: Date.now() });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-0.5 text-[11px] font-bold text-[#1c6b42] hover:bg-[#d7f0e0]"
+              >
+                <span className="h-2 w-2 rounded-full bg-[#1f8a52] animate-pulse" />
+                <span>{u.unidad_codigo}</span>
+                {u.velocidad_kmh !== null && (
+                  <span className="font-mono text-[10px] opacity-80">{u.velocidad_kmh} km/h</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Botones rápidos de enfoque por Distrito */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f3] pt-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#697580] mr-1">
@@ -390,10 +441,12 @@ export function MapaOperativoView() {
           <MapaLeafletCanvas
             emergencias={emergencias}
             hidrantes={hidrantes}
+            ubicacionesUnidades={ubicacionesUnidades}
             mostrarDistritos={mostrarDistritos}
             mostrarHospitales={mostrarHospitales}
             mostrarHidrantes={mostrarHidrantes}
             mostrarEstacion={mostrarEstacion}
+            mostrarUnidadesGps={mostrarUnidadesGps}
             modoMarcarHidrante={modoMarcarHidrante}
             focusCoord={focusCoord}
             onMapClick={(lat, lon) => abrirModalHidrante(null, { lat, lon })}

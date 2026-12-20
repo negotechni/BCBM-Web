@@ -21,16 +21,28 @@ export async function GET(request: Request) {
       emQuery = emQuery.neq('estado', 'CERRADA');
     }
 
-    const [{ data: emRows, error: eErr }, { data: hidrantes, error: hErr }] = await Promise.all([
+    const [
+      { data: emRows, error: eErr },
+      { data: hidrantes, error: hErr },
+      { data: ubRows, error: gErr },
+    ] = await Promise.all([
       emQuery,
       supabase
         .from('hidrante')
         .select('id, codigo, ubicacion, referencia, estado, latitud, longitud, observacion, actualizado_en')
         .order('codigo'),
+      supabase
+        .from('unidad_ubicacion')
+        .select(
+          'unidad_id, activo, latitud, longitud, velocidad_kmh, rumbo, precision_m, bateria_pct, actualizado_en, unidad:unidad_id(codigo, tipo, estado), usuario:reportado_por(username)',
+        )
+        .eq('activo', true)
+        .order('actualizado_en', { ascending: false }),
     ]);
 
     if (eErr) throw eErr;
     if (hErr) throw hErr;
+    if (gErr) throw gErr;
 
     const ids = (emRows ?? []).map((e) => e.id);
     const salidas = await consultarSalidas(supabase, { emergenciaIds: ids });
@@ -63,9 +75,30 @@ export async function GET(request: Request) {
       };
     });
 
+    const ubicacionesUnidades = (ubRows ?? []).map((r) => {
+      const u = Array.isArray(r.unidad) ? r.unidad[0] : r.unidad;
+      const usr = Array.isArray(r.usuario) ? r.usuario[0] : r.usuario;
+      return {
+        unidad_id: r.unidad_id,
+        unidad_codigo: u?.codigo ?? `#${r.unidad_id}`,
+        unidad_tipo: u?.tipo ?? '',
+        unidad_estado: u?.estado ?? 'DISPONIBLE',
+        activo: Boolean(r.activo),
+        latitud: Number(r.latitud),
+        longitud: Number(r.longitud),
+        velocidad_kmh: r.velocidad_kmh !== null ? Number(r.velocidad_kmh) : null,
+        rumbo: r.rumbo !== null ? Number(r.rumbo) : null,
+        precision_m: r.precision_m !== null ? Number(r.precision_m) : null,
+        bateria_pct: r.bateria_pct !== null ? Number(r.bateria_pct) : null,
+        reportado_por_username: usr?.username ?? 'cabina',
+        actualizado_en: r.actualizado_en,
+      };
+    });
+
     return NextResponse.json({
       emergencias,
       hidrantes: hidrantes ?? [],
+      ubicacionesUnidades,
     });
   } catch (error) {
     return jsonError(error);

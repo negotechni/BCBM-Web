@@ -13,7 +13,8 @@ export type TablaRealtime =
   | 'hidrante'
   | 'libro_novedad'
   | 'relevo_turno'
-  | 'bitacora_unidad';
+  | 'bitacora_unidad'
+  | 'unidad_ubicacion';
 
 export type EstadoRealtime = 'CONECTADO' | 'CONECTANDO' | 'DESCONECTADO';
 
