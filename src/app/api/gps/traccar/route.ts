@@ -93,6 +93,18 @@ async function procesarPingTraccar(request: Request, ping: TraccarPingParsed | n
     return NextResponse.json({ error: 'Error al registrar ubicación GPS.' }, { status: 500 });
   }
 
+  // Guardar punto en el historial de recorrido (con deduplicación inteligente >=15m o >=60s)
+  await admin.rpc('bcbm_guardar_punto_historial_gps', {
+    p_unidad_id: unidad.id,
+    p_fuente: 'TRACCAR',
+    p_latitud: ping.latitud,
+    p_longitud: ping.longitud,
+    p_velocidad_kmh: ping.velocidadKmh,
+    p_rumbo: ping.rumbo,
+    p_precision_m: ping.precisionM,
+    p_bateria_pct: ping.bateriaPct,
+  });
+
   return NextResponse.json({
     ok: true,
     unidad: unidad.codigo,

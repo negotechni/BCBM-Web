@@ -236,6 +236,30 @@ export interface UnidadUbicacionLive {
   actualizado_en: string;
 }
 
+export interface UnidadUbicacionPunto {
+  id: number;
+  unidad_id: number;
+  salida_id: number | null;
+  fuente: 'PWA' | 'TRACCAR';
+  latitud: number;
+  longitud: number;
+  velocidad_kmh: number | null;
+  rumbo: number | null;
+  precision_m: number | null;
+  bateria_pct: number | null;
+  registrado_en: string;
+}
+
+export interface ResumenRutaGps {
+  totalPuntos: number;
+  distanciaKm: number;
+  velocidadMaxKmh: number;
+  velocidadPromKmh: number;
+  duracionSegundos: number;
+  inicioEn: string | null;
+  finEn: string | null;
+}
+
 export interface EvidenciaRow {
   id: number;
   entidad: 'EMERGENCIA' | 'MANTENIMIENTO';

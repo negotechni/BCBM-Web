@@ -22,6 +22,7 @@ import type {
   PrioridadEmergencia,
   SalidaView,
   UnidadUbicacionLive,
+  UnidadUbicacionPunto,
 } from '@/lib/domain/types';
 
 export interface DistritoProps {
@@ -89,6 +90,8 @@ export default function MapaLeafletCanvas({
   emergencias,
   hidrantes,
   ubicacionesUnidades,
+  rutaHistorial,
+  rutaPlaybackIdx,
   mostrarDistritos,
   mostrarHospitales,
   mostrarHidrantes,
@@ -102,6 +105,8 @@ export default function MapaLeafletCanvas({
   emergencias: MapaEmergenciaItem[];
   hidrantes: HidranteRow[];
   ubicacionesUnidades: UnidadUbicacionLive[];
+  rutaHistorial?: { codigoUnidad: string; puntos: UnidadUbicacionPunto[] } | null;
+  rutaPlaybackIdx?: number | null;
   mostrarDistritos: boolean;
   mostrarHospitales: boolean;
   mostrarHidrantes: boolean;
@@ -115,6 +120,8 @@ export default function MapaLeafletCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const distritosGroupRef = useRef<L.LayerGroup | null>(null);
+  const routeGroupRef = useRef<L.LayerGroup | null>(null);
+  const playbackGroupRef = useRef<L.LayerGroup | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
   const onMapClickRef = useRef(onMapClick);
   const onEditarRef = useRef(onEditarHidrante);
@@ -156,6 +163,8 @@ export default function MapaLeafletCanvas({
     }).addTo(map);
 
     const distGroup = L.layerGroup().addTo(map);
+    const routeGroup = L.layerGroup().addTo(map);
+    const playbackGroup = L.layerGroup().addTo(map);
     const markerGroup = L.layerGroup().addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -169,6 +178,8 @@ export default function MapaLeafletCanvas({
 
     mapRef.current = map;
     distritosGroupRef.current = distGroup;
+    routeGroupRef.current = routeGroup;
+    playbackGroupRef.current = playbackGroup;
     markersGroupRef.current = markerGroup;
 
     // Recalcular tamaño de Leaflet ante cambios de orientación o colapso de barra lateral
@@ -188,6 +199,8 @@ export default function MapaLeafletCanvas({
       map.remove();
       mapRef.current = null;
       distritosGroupRef.current = null;
+      routeGroupRef.current = null;
+      playbackGroupRef.current = null;
       markersGroupRef.current = null;
     };
   }, []);
@@ -257,6 +270,136 @@ export default function MapaLeafletCanvas({
       }).addTo(group);
     }
   }, [mostrarDistritos]);
+
+  // Capa de historial de recorrido / ruta de la unidad seleccionada
+  useEffect(() => {
+    const group = routeGroupRef.current;
+    const map = mapRef.current;
+    if (!group || !map) return;
+    group.clearLayers();
+
+    if (!rutaHistorial || rutaHistorial.puntos.length === 0) return;
+
+    const { codigoUnidad, puntos } = rutaHistorial;
+    const latlngs: [number, number][] = puntos.map((p) => [p.latitud, p.longitud]);
+
+    if (latlngs.length >= 2) {
+      // Borde blanco para alto contraste sobre calles de OpenStreetMap
+      L.polyline(latlngs, {
+        color: '#ffffff',
+        weight: 7,
+        opacity: 0.9,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(group);
+
+      // Línea principal del recorrido
+      L.polyline(latlngs, {
+        color: '#1d4ed8',
+        weight: 4,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(group);
+    }
+
+    // Puntos intermedios clickeables (muestreo si hay > 150 puntos para fluidez)
+    const step = puntos.length > 150 ? Math.ceil(puntos.length / 150) : 1;
+    for (let i = 0; i < puntos.length; i += step) {
+      if (i === 0 || i === puntos.length - 1) continue;
+      const p = puntos[i];
+      L.circleMarker([p.latitud, p.longitud], {
+        radius: 3.5,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: '#1d4ed8',
+        fillOpacity: 0.9,
+      })
+        .bindPopup(
+          `<div style="font-family:Segoe UI,sans-serif;min-width:185px;">
+            <div style="font-weight:800;font-size:12px;color:#1d4ed8;">${esc(codigoUnidad)} · Punto #${i + 1}</div>
+            <div style="font-size:11px;color:#20282f;margin-top:3px;"><strong>Hora:</strong> ${esc(formatearFechaHora(p.registrado_en, '—', false))}</div>
+            <div style="font-size:11px;color:#34414c;margin-top:2px;">
+              <strong>Vel.:</strong> ${p.velocidad_kmh !== null ? `${p.velocidad_kmh} km/h` : '0 km/h'}
+              ${p.precision_m !== null ? ` · ±${Math.round(p.precision_m)} m` : ''}
+            </div>
+            <div style="font-size:10px;color:#697580;margin-top:2px;">Fuente: ${p.fuente === 'TRACCAR' ? 'Traccar 24/7' : 'PWA'}${p.bateria_pct !== null ? ` · Bat. ${p.bateria_pct}%` : ''}</div>
+          </div>`,
+        )
+        .addTo(group);
+    }
+
+    // Pin de INICIO (A)
+    const inicio = puntos[0];
+    const startIcon = L.divIcon({
+      className: 'bcbm-leaflet-icon',
+      html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:9999px;background:#15803d;border:2px solid #ffffff;color:#ffffff;font-family:Segoe UI,sans-serif;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.35);">INICIO · ${esc(codigoUnidad)}</div>`,
+      iconSize: [86, 22],
+      iconAnchor: [43, 11],
+    });
+    L.marker([inicio.latitud, inicio.longitud], { icon: startIcon, zIndexOffset: 650 })
+      .bindPopup(
+        `<div style="font-family:Segoe UI,sans-serif;min-width:190px;">
+          <div style="font-weight:800;color:#15803d;font-size:12px;">Inicio del recorrido · ${esc(codigoUnidad)}</div>
+          <div style="font-size:11px;color:#20282f;margin-top:3px;">${esc(formatearFechaHora(inicio.registrado_en, '—', false))}</div>
+          <div style="font-size:10px;color:#697580;margin-top:2px;">${inicio.latitud.toFixed(5)}, ${inicio.longitud.toFixed(5)}</div>
+        </div>`,
+      )
+      .addTo(group);
+
+    // Pin de FIN (B) si hay al menos 2 puntos
+    if (puntos.length >= 2) {
+      const fin = puntos[puntos.length - 1];
+      const endIcon = L.divIcon({
+        className: 'bcbm-leaflet-icon',
+        html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:9999px;background:#b8242c;border:2px solid #ffffff;color:#ffffff;font-family:Segoe UI,sans-serif;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.35);">FIN · ${esc(codigoUnidad)}</div>`,
+        iconSize: [74, 22],
+        iconAnchor: [37, 11],
+      });
+      L.marker([fin.latitud, fin.longitud], { icon: endIcon, zIndexOffset: 660 })
+        .bindPopup(
+          `<div style="font-family:Segoe UI,sans-serif;min-width:190px;">
+            <div style="font-weight:800;color:#b8242c;font-size:12px;">Fin del recorrido · ${esc(codigoUnidad)}</div>
+            <div style="font-size:11px;color:#20282f;margin-top:3px;">${esc(formatearFechaHora(fin.registrado_en, '—', false))}</div>
+            <div style="font-size:10px;color:#697580;margin-top:2px;">${fin.latitud.toFixed(5)}, ${fin.longitud.toFixed(5)}</div>
+          </div>`,
+        )
+        .addTo(group);
+    }
+
+    // Encuadrar automáticamente todo el recorrido en pantalla
+    if (latlngs.length === 1) {
+      map.flyTo(latlngs[0], 16, { duration: 0.6 });
+    } else {
+      map.fitBounds(L.latLngBounds(latlngs), { padding: [38, 38], maxZoom: 16 });
+    }
+  }, [rutaHistorial]);
+
+  // Marcador móvil de reproducción del historial (slider / Play)
+  useEffect(() => {
+    const group = playbackGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (
+      !rutaHistorial ||
+      rutaPlaybackIdx === null ||
+      rutaPlaybackIdx === undefined ||
+      rutaPlaybackIdx < 0 ||
+      rutaPlaybackIdx >= rutaHistorial.puntos.length
+    ) {
+      return;
+    }
+
+    const p = rutaHistorial.puntos[rutaPlaybackIdx];
+    const pbIcon = L.divIcon({
+      className: 'bcbm-leaflet-icon',
+      html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:9999px;background:#e3b447;border:2.5px solid #651a21;color:#20282f;font-family:Segoe UI,sans-serif;font-weight:900;font-size:11px;white-space:nowrap;box-shadow:0 0 0 6px rgba(227,180,71,0.35), 0 3px 10px rgba(0,0,0,0.4);">● ${esc(rutaHistorial.codigoUnidad)}</div>`,
+      iconSize: [74, 26],
+      iconAnchor: [37, 13],
+    });
+    L.marker([p.latitud, p.longitud], { icon: pbIcon, zIndexOffset: 900 }).addTo(group);
+  }, [rutaHistorial, rutaPlaybackIdx]);
 
   // Renderizar marcadores: Estación BCBM (contiguo al MTI), Hospitales H-1..H-19, Hidrantes y Emergencias
   useEffect(() => {

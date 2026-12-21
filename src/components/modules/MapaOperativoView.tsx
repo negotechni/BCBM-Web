@@ -8,19 +8,25 @@ import {
   Check,
   Compass,
   Copy,
+  Download,
   Droplets,
   ExternalLink,
   Flame,
+  History,
   Layers,
   Loader2,
   MapPin,
   Navigation,
+  Pause,
+  Play,
   Plus,
   Radio,
   RefreshCw,
+  Route,
   Search,
   Trash2,
   Truck,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
@@ -37,10 +43,18 @@ import {
   normalizarBusqueda,
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
-import { formatearFechaHora } from '@/lib/domain/datetime';
+import { formatearFechaHora, hoyManagua } from '@/lib/domain/datetime';
+import { formatearDuracionRuta, generarCsvRuta } from '@/lib/domain/gps-ruta';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
-import type { EstadoHidrante, HidranteRow, UnidadUbicacionLive } from '@/lib/domain/types';
+import type {
+  EstadoHidrante,
+  HidranteRow,
+  ResumenRutaGps,
+  UnidadRow,
+  UnidadUbicacionLive,
+  UnidadUbicacionPunto,
+} from '@/lib/domain/types';
 import { useCabinaRealtime } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
@@ -85,6 +99,21 @@ export function MapaOperativoView() {
   const [copiadoId, setCopiadoId] = useState<number | null>(null);
   const [buscarHospital, setBuscarHospital] = useState('');
 
+  // Historial de recorrido / ruta por unidad
+  const [flotaLista, setFlotaLista] = useState<UnidadRow[]>([]);
+  const [unidadesConRutaIds, setUnidadesConRutaIds] = useState<number[]>([]);
+  const [histUnidadId, setHistUnidadId] = useState('');
+  const [histFecha, setHistFecha] = useState(() => hoyManagua());
+  const [histRango, setHistRango] = useState<'dia' | '1h' | '4h' | '12h'>('dia');
+  const [histLoading, setHistLoading] = useState(false);
+  const [rutaActiva, setRutaActiva] = useState<{
+    codigoUnidad: string;
+    puntos: UnidadUbicacionPunto[];
+    resumen: ResumenRutaGps;
+  } | null>(null);
+  const [playbackIdx, setPlaybackIdx] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+
   // Modal hidrante
   const [modalHidrante, setModalHidrante] = useState(false);
   const [editHidrante, setEditHidrante] = useState<HidranteRow | null>(null);
@@ -124,6 +153,107 @@ export function MapaOperativoView() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Cargar catálogo de unidades y cuáles tienen historial en la fecha/rango seleccionado
+  const cargarUnidadesHistorial = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams({ fecha: histFecha, rango: histRango });
+      const res = await apiFetch<{
+        unidades: UnidadRow[];
+        unidadesConPuntosIds: number[];
+      }>(`/api/gps/historial?${qs.toString()}`);
+      setFlotaLista(res.unidades);
+      setUnidadesConRutaIds(res.unidadesConPuntosIds);
+      setHistUnidadId((prev) => {
+        if (prev) return prev;
+        if (res.unidadesConPuntosIds[0]) return String(res.unidadesConPuntosIds[0]);
+        if (res.unidades[0]) return String(res.unidades[0].id);
+        return '';
+      });
+    } catch {
+      // noop
+    }
+  }, [histFecha, histRango]);
+
+  useEffect(() => {
+    void cargarUnidadesHistorial();
+  }, [cargarUnidadesHistorial]);
+
+  // Reproducción paso a paso de la ruta histórica
+  useEffect(() => {
+    if (!playing || !rutaActiva || rutaActiva.puntos.length < 2) return;
+    const id = window.setInterval(() => {
+      setPlaybackIdx((prev) => {
+        const next = prev === null ? 0 : prev + 1;
+        if (next >= rutaActiva.puntos.length) {
+          setPlaying(false);
+          return rutaActiva.puntos.length - 1;
+        }
+        return next;
+      });
+    }, 650);
+    return () => window.clearInterval(id);
+  }, [playing, rutaActiva]);
+
+  async function consultarRecorrido(unidadIdOverride?: number) {
+    const uid = unidadIdOverride ?? Number(histUnidadId);
+    if (!Number.isInteger(uid) || uid <= 0) {
+      setError('Selecciona una unidad para consultar su recorrido.');
+      return;
+    }
+    if (unidadIdOverride) setHistUnidadId(String(unidadIdOverride));
+    setHistLoading(true);
+    setPlaying(false);
+    setError(null);
+    try {
+      const qs = new URLSearchParams({
+        unidadId: String(uid),
+        fecha: histFecha,
+        rango: histRango,
+      });
+      const res = await apiFetch<{
+        unidades: UnidadRow[];
+        unidadesConPuntosIds: number[];
+        puntos: UnidadUbicacionPunto[];
+        resumen: ResumenRutaGps;
+      }>(`/api/gps/historial?${qs.toString()}`);
+      setFlotaLista(res.unidades);
+      setUnidadesConRutaIds(res.unidadesConPuntosIds);
+      const u = res.unidades.find((item) => item.id === uid);
+      const codigo = u?.codigo ?? `#${uid}`;
+      if (res.puntos.length === 0) {
+        setRutaActiva(null);
+        setPlaybackIdx(null);
+        setOkMsg(`La unidad ${codigo} no tiene puntos GPS registrados en el período seleccionado.`);
+      } else {
+        setRutaActiva({
+          codigoUnidad: codigo,
+          puntos: res.puntos,
+          resumen: res.resumen,
+        });
+        setPlaybackIdx(res.puntos.length - 1);
+        setOkMsg(
+          `Recorrido de ${codigo} cargado: ${res.resumen.totalPuntos} puntos · ${res.resumen.distanciaKm} km.`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo consultar el historial de recorrido.');
+    } finally {
+      setHistLoading(false);
+    }
+  }
+
+  function descargarCsvRecorrido() {
+    if (!rutaActiva || rutaActiva.puntos.length === 0) return;
+    const csv = generarCsvRuta(rutaActiva.codigoUnidad, rutaActiva.puntos);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BCBM-Recorrido-${rutaActiva.codigoUnidad}-${histFecha}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   useCabinaRealtime({
     tablas: ['emergencia', 'salida_unidad', 'hidrante', 'unidad_ubicacion'],
@@ -387,21 +517,31 @@ export function MapaOperativoView() {
               Unidades en vivo:
             </span>
             {ubicacionesUnidades.map((u) => (
-              <button
-                key={u.unidad_id}
-                type="button"
-                onClick={() => {
-                  setMostrarUnidadesGps(true);
-                  setFocusCoord({ lat: u.latitud, lon: u.longitud, zoom: 16, key: Date.now() });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-0.5 text-[11px] font-bold text-[#1c6b42] hover:bg-[#d7f0e0]"
-              >
-                <span className="h-2 w-2 rounded-full bg-[#1f8a52] animate-pulse" />
-                <span>{u.unidad_codigo}</span>
-                {u.velocidad_kmh !== null && (
-                  <span className="font-mono text-[10px] opacity-80">{u.velocidad_kmh} km/h</span>
-                )}
-              </button>
+              <div key={u.unidad_id} className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarUnidadesGps(true);
+                    setFocusCoord({ lat: u.latitud, lon: u.longitud, zoom: 16, key: Date.now() });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-l-full border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-0.5 text-[11px] font-bold text-[#1c6b42] hover:bg-[#d7f0e0]"
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#1f8a52] animate-pulse" />
+                  <span>{u.unidad_codigo}</span>
+                  {u.velocidad_kmh !== null && (
+                    <span className="font-mono text-[10px] opacity-80">{u.velocidad_kmh} km/h</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void consultarRecorrido(u.unidad_id)}
+                  title={`Ver historial de recorrido de ${u.unidad_codigo}`}
+                  className="inline-flex items-center gap-1 rounded-r-full border border-l-0 border-[#c4daf8] bg-[#edf4fc] px-2 py-0.5 text-[10px] font-bold text-[#1d4ed8] hover:bg-[#dbeafe]"
+                >
+                  <Route className="h-3 w-3" />
+                  <span>Ruta</span>
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -435,6 +575,185 @@ export function MapaOperativoView() {
         </div>
       </div>
 
+      {/* Historial de recorrido / ruta de unidades */}
+      <div className="bcbm-card p-3.5 space-y-3">
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="flex items-center gap-1.5 pb-1.5 mr-1">
+            <History className="h-4 w-4 text-[#1d4ed8]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#1d4ed8]">
+              Historial de recorrido
+            </span>
+          </div>
+
+          <div className="w-full sm:w-52">
+            <label htmlFor="hist-unidad" className="bcbm-label">
+              Unidad
+            </label>
+            <select
+              id="hist-unidad"
+              className="bcbm-input text-xs"
+              value={histUnidadId}
+              onChange={(e) => setHistUnidadId(e.target.value)}
+            >
+              <option value="">Selecciona unidad…</option>
+              {flotaLista.map((u) => {
+                const tiene = unidadesConRutaIds.includes(u.id);
+                return (
+                  <option key={u.id} value={u.id}>
+                    {tiene ? '● ' : ''}
+                    {u.codigo} — {u.tipo}
+                    {tiene ? ' (con ruta)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="w-[calc(50%-6px)] sm:w-36">
+            <label htmlFor="hist-rango" className="bcbm-label">
+              Período
+            </label>
+            <select
+              id="hist-rango"
+              className="bcbm-input text-xs"
+              value={histRango}
+              onChange={(e) => setHistRango(e.target.value as 'dia' | '1h' | '4h' | '12h')}
+            >
+              <option value="dia">Día completo</option>
+              <option value="1h">Última hora</option>
+              <option value="4h">Últimas 4 horas</option>
+              <option value="12h">Últimas 12 horas</option>
+            </select>
+          </div>
+
+          {histRango === 'dia' && (
+            <div className="w-[calc(50%-6px)] sm:w-40">
+              <label htmlFor="hist-fecha" className="bcbm-label">
+                Fecha
+              </label>
+              <input
+                id="hist-fecha"
+                type="date"
+                className="bcbm-input text-xs"
+                value={histFecha}
+                onChange={(e) => setHistFecha(e.target.value)}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => void consultarRecorrido()}
+              disabled={histLoading || !histUnidadId}
+              className="bcbm-btn bcbm-btn-primary text-xs"
+            >
+              {histLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Route className="h-3.5 w-3.5" />
+              )}
+              <span>Ver recorrido</span>
+            </button>
+            {rutaActiva && (
+              <>
+                <button
+                  type="button"
+                  onClick={descargarCsvRecorrido}
+                  className="bcbm-btn bcbm-btn-secondary text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlaying(false);
+                    setRutaActiva(null);
+                    setPlaybackIdx(null);
+                  }}
+                  className="bcbm-btn bcbm-btn-secondary text-xs"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Limpiar</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Resumen + Reproductor interactivo cuando hay una ruta cargada */}
+        {rutaActiva && (
+          <div className="rounded-lg border border-[#c4daf8] bg-[#f5f9ff] p-3 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-[#1d4ed8] px-2 py-0.5 font-display text-xs font-bold text-white">
+                  {rutaActiva.codigoUnidad}
+                </span>
+                <span className="font-bold text-[#20282f]">
+                  {rutaActiva.resumen.distanciaKm} km recorridos
+                </span>
+                <span className="text-[#546470]">
+                  · Vel. máx: <strong>{rutaActiva.resumen.velocidadMaxKmh} km/h</strong>
+                </span>
+                <span className="text-[#546470]">
+                  · Duración:{' '}
+                  <strong>{formatearDuracionRuta(rutaActiva.resumen.duracionSegundos)}</strong>
+                </span>
+                <span className="text-[#697580]">({rutaActiva.resumen.totalPuntos} puntos)</span>
+              </div>
+              {rutaActiva.resumen.inicioEn && rutaActiva.resumen.finEn && (
+                <span className="text-[11px] text-[#546470]">
+                  {formatearFechaHora(rutaActiva.resumen.inicioEn, '—', false)} →{' '}
+                  {formatearFechaHora(rutaActiva.resumen.finEn, '—', false)}
+                </span>
+              )}
+            </div>
+
+            {rutaActiva.puntos.length >= 2 && playbackIdx !== null && (
+              <div className="flex flex-wrap items-center gap-3 border-t border-[#dce8fa] pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!playing && playbackIdx >= rutaActiva.puntos.length - 1) {
+                      setPlaybackIdx(0);
+                    }
+                    setPlaying((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#1d4ed8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e40af]"
+                >
+                  {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  <span>{playing ? 'Pausar' : 'Reproducir'}</span>
+                </button>
+                <input
+                  type="range"
+                  aria-label="Línea de tiempo del recorrido"
+                  min={0}
+                  max={rutaActiva.puntos.length - 1}
+                  value={playbackIdx}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setPlaybackIdx(Number(e.target.value));
+                  }}
+                  className="flex-1 min-w-[160px] accent-[#1d4ed8]"
+                />
+                {(() => {
+                  const pt = rutaActiva.puntos[playbackIdx];
+                  if (!pt) return null;
+                  return (
+                    <div className="font-mono text-[11px] font-semibold text-[#20282f] whitespace-nowrap">
+                      {formatearFechaHora(pt.registrado_en, '—', false)} ·{' '}
+                      {pt.velocidad_kmh !== null ? `${pt.velocidad_kmh} km/h` : '0 km/h'}
+                      {pt.bateria_pct !== null ? ` · ${pt.bateria_pct}%` : ''}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Mapa + panel lateral de emergencias */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
@@ -442,6 +761,12 @@ export function MapaOperativoView() {
             emergencias={emergencias}
             hidrantes={hidrantes}
             ubicacionesUnidades={ubicacionesUnidades}
+            rutaHistorial={
+              rutaActiva
+                ? { codigoUnidad: rutaActiva.codigoUnidad, puntos: rutaActiva.puntos }
+                : null
+            }
+            rutaPlaybackIdx={playbackIdx}
             mostrarDistritos={mostrarDistritos}
             mostrarHospitales={mostrarHospitales}
             mostrarHidrantes={mostrarHidrantes}
