@@ -40,6 +40,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
+import { EstadoOperativoBadge, EstadoOperativoSelector } from './EstadoOperativoSelector';
 
 export function DespachoView({
   otros = false,
@@ -546,6 +547,12 @@ export function DespachoView({
                         ? `Acta ${seleccionada.numero_acta}`
                         : `Emergencia #${seleccionada.emergencia_id}`}
                   </span>
+                  {!otros && seleccionada.emergencia_estado_operativo && (
+                    <EstadoOperativoBadge
+                      estado={seleccionada.emergencia_estado_operativo}
+                      nota={seleccionada.emergencia_estado_operativo_nota}
+                    />
+                  )}
                 </div>
                 <p className="text-xs text-[#42505b]">
                   <strong>Operador:</strong> {seleccionada.operador.nombre}
@@ -660,6 +667,28 @@ export function DespachoView({
                 )}
               </div>
             </div>
+
+            {/* Cambio rápido de estado operativo por radio directamente desde Despacho */}
+            {!otros && !actaFija && seleccionada.emergencia_id && (
+              <div className="mt-3.5 border-t border-[#edf0f3] pt-3.5">
+                <EstadoOperativoSelector
+                  compact
+                  emergenciaId={seleccionada.emergencia_id}
+                  estadoActa={seleccionada.emergencia_estado ?? 'EN_CURSO'}
+                  estadoActual={seleccionada.emergencia_estado_operativo}
+                  notaActual={seleccionada.emergencia_estado_operativo_nota}
+                  actualizadoEn={seleccionada.emergencia_estado_operativo_actualizado_en}
+                  tipoNombre={seleccionada.emergencia_tipo_nombre}
+                  unidades={[seleccionada.unidad_codigo]}
+                  onUpdated={(msg) => {
+                    setOkMsg(`${seleccionada.numero_acta ? `Acta ${seleccionada.numero_acta}` : `Emergencia #${seleccionada.emergencia_id}`}: ${msg}`);
+                    void cargar(true);
+                    onMutated?.();
+                  }}
+                  onError={(msg) => setError(msg)}
+                />
+              </div>
+            )}
           </div>
         );
       })()}
@@ -715,7 +744,16 @@ export function DespachoView({
                       className={`cursor-pointer ${isSel ? 'bcbm-row-selected' : ''}`}
                     >
                       <td>
-                        <Badge label={est.texto} tone={est.tono} />
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge label={est.texto} tone={est.tono} />
+                          {!otros && s.emergencia_estado_operativo && (
+                            <EstadoOperativoBadge
+                              estado={s.emergencia_estado_operativo}
+                              nota={s.emergencia_estado_operativo_nota}
+                              compact
+                            />
+                          )}
+                        </div>
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex flex-col gap-0.5">

@@ -6,6 +6,20 @@ export type EstadoEquipo = 'OPERATIVO' | 'EN_REPARACION' | 'BAJA';
 
 /** Valores almacenados en PostgreSQL (REPORTADA = Pendiente, EN_CURSO = En proceso, CERRADA = Cerrada) */
 export type EstadoEmergenciaDb = 'REPORTADA' | 'EN_CURSO' | 'CERRADA';
+export type EstadoOperativoEmergencia =
+  | 'EN_RUTA'
+  | 'EN_ESCENA'
+  | 'COMBATE_ACTIVO'
+  | 'INCENDIO_CONTROLADO'
+  | 'LIQUIDACION_ENFRIAMIENTO'
+  | 'BUSQUEDA_RESCATE'
+  | 'ATENDIENDO_PACIENTE'
+  | 'TRASLADO_HOSPITAL'
+  | 'ENTREGADO_HOSPITAL'
+  | 'ATENDIDO_EN_LUGAR'
+  | 'SOLICITA_REFUERZO'
+  | 'SITUACION_CONTROLADA'
+  | 'RETORNANDO_ESTACION';
 export type PrioridadEmergencia = 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
 export type ResultadoEmergencia = 'ATENDIDA' | 'FALSA_ALARMA' | 'NO_ATENDIDA';
 
@@ -68,6 +82,9 @@ export interface EmergenciaRow {
   descripcion: string | null;
   prioridad: PrioridadEmergencia | null;
   estado: EstadoEmergenciaDb;
+  estado_operativo?: EstadoOperativoEmergencia | null;
+  estado_operativo_nota?: string | null;
+  estado_operativo_actualizado_en?: string | null;
   fecha_hora: string;
   fecha_cierre: string | null;
   registrado_por: number;
@@ -128,6 +145,11 @@ export interface SalidaView {
   tipo_servicio: string | null;
   detalle: string | null;
   numero_acta: string | null;
+  emergencia_estado?: EstadoEmergenciaDb | null;
+  emergencia_estado_operativo?: EstadoOperativoEmergencia | null;
+  emergencia_estado_operativo_nota?: string | null;
+  emergencia_estado_operativo_actualizado_en?: string | null;
+  emergencia_tipo_nombre?: string | null;
 }
 
 export interface UnidadRow {

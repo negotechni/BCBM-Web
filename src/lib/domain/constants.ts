@@ -2,6 +2,7 @@ import type {
   EstadoBombero,
   EstadoEmergenciaDb,
   EstadoEquipo,
+  EstadoOperativoEmergencia,
   EstadoUnidad,
   GrupoCatalogo,
   PrioridadEmergencia,
@@ -43,6 +44,192 @@ export const ESTADO_EMERGENCIA_LABELS: Record<EstadoEmergenciaDb, string> = {
   EN_CURSO: 'En proceso',
   CERRADA: 'Cerrada',
 };
+
+export type GrupoEstadoOperativo = 'INCENDIO' | 'AMBULANCIA' | 'GENERAL';
+
+export const ESTADO_OPERATIVO_META: Record<
+  EstadoOperativoEmergencia,
+  {
+    label: string;
+    shortLabel: string;
+    grupo: GrupoEstadoOperativo;
+    tone: 'ok' | 'danger' | 'warning' | 'info' | 'neutral';
+    descripcion: string;
+  }
+> = {
+  EN_RUTA: {
+    label: 'En ruta',
+    shortLabel: 'En ruta',
+    grupo: 'GENERAL',
+    tone: 'danger',
+    descripcion: 'Unidad desplazándose hacia el lugar del incidente',
+  },
+  EN_ESCENA: {
+    label: 'En escena',
+    shortLabel: 'En escena',
+    grupo: 'GENERAL',
+    tone: 'warning',
+    descripcion: 'Personal arribó y evalúa la situación en el sitio',
+  },
+  COMBATE_ACTIVO: {
+    label: 'Combate activo',
+    shortLabel: 'Combate activo',
+    grupo: 'INCENDIO',
+    tone: 'danger',
+    descripcion: 'Combate directo de llamas o incidente activo',
+  },
+  INCENDIO_CONTROLADO: {
+    label: 'Incendio controlado',
+    shortLabel: 'Inc. controlado',
+    grupo: 'INCENDIO',
+    tone: 'ok',
+    descripcion: 'Fuego contenido sin riesgo de propagación',
+  },
+  LIQUIDACION_ENFRIAMIENTO: {
+    label: 'Liquidación / enfriamiento',
+    shortLabel: 'Liquidación',
+    grupo: 'INCENDIO',
+    tone: 'info',
+    descripcion: 'Remoción de escombros y enfriamiento de puntos calientes',
+  },
+  BUSQUEDA_RESCATE: {
+    label: 'Búsqueda y rescate',
+    shortLabel: 'Rescate',
+    grupo: 'INCENDIO',
+    tone: 'warning',
+    descripcion: 'Labores activas de búsqueda, extracción o salvamento',
+  },
+  ATENDIENDO_PACIENTE: {
+    label: 'Atendiendo paciente',
+    shortLabel: 'Atendiendo pac.',
+    grupo: 'AMBULANCIA',
+    tone: 'warning',
+    descripcion: 'Valoración y estabilización prehospitalaria en el lugar',
+  },
+  TRASLADO_HOSPITAL: {
+    label: 'En traslado al hospital',
+    shortLabel: 'Traslado hosp.',
+    grupo: 'AMBULANCIA',
+    tone: 'info',
+    descripcion: 'Ambulancia trasladando paciente hacia centro asistencial',
+  },
+  ENTREGADO_HOSPITAL: {
+    label: 'Entregado en hospital',
+    shortLabel: 'Entregado hosp.',
+    grupo: 'AMBULANCIA',
+    tone: 'ok',
+    descripcion: 'Paciente entregado al personal médico del hospital',
+  },
+  ATENDIDO_EN_LUGAR: {
+    label: 'Atendido en el lugar',
+    shortLabel: 'Atendido sitio',
+    grupo: 'AMBULANCIA',
+    tone: 'ok',
+    descripcion: 'Paciente atendido en escena sin requerir traslado',
+  },
+  SOLICITA_REFUERZO: {
+    label: 'Solicita refuerzo',
+    shortLabel: 'Pide refuerzo',
+    grupo: 'GENERAL',
+    tone: 'danger',
+    descripcion: 'Se solicita despacho adicional de unidad o apoyo',
+  },
+  SITUACION_CONTROLADA: {
+    label: 'Situación controlada',
+    shortLabel: 'Controlada',
+    grupo: 'GENERAL',
+    tone: 'ok',
+    descripcion: 'Emergencia bajo control operativo',
+  },
+  RETORNANDO_ESTACION: {
+    label: 'Retornando a estación',
+    shortLabel: 'Retornando',
+    grupo: 'GENERAL',
+    tone: 'neutral',
+    descripcion: 'Unidad en trayecto de regreso hacia base BCBM',
+  },
+};
+
+export const ESTADOS_OPERATIVOS_POR_GRUPO: Record<
+  GrupoEstadoOperativo,
+  EstadoOperativoEmergencia[]
+> = {
+  INCENDIO: [
+    'EN_ESCENA',
+    'COMBATE_ACTIVO',
+    'INCENDIO_CONTROLADO',
+    'LIQUIDACION_ENFRIAMIENTO',
+    'BUSQUEDA_RESCATE',
+    'SOLICITA_REFUERZO',
+    'RETORNANDO_ESTACION',
+  ],
+  AMBULANCIA: [
+    'EN_ESCENA',
+    'ATENDIENDO_PACIENTE',
+    'TRASLADO_HOSPITAL',
+    'ENTREGADO_HOSPITAL',
+    'ATENDIDO_EN_LUGAR',
+    'SOLICITA_REFUERZO',
+    'RETORNANDO_ESTACION',
+  ],
+  GENERAL: [
+    'EN_RUTA',
+    'EN_ESCENA',
+    'SITUACION_CONTROLADA',
+    'SOLICITA_REFUERZO',
+    'RETORNANDO_ESTACION',
+  ],
+};
+
+/**
+ * Sugiere qué grupo de estados por radio mostrar primero según tipo de emergencia,
+ * formato de acta oficial o unidades despachadas (M-18, M-19, M-20 = ambulancias).
+ */
+export function detectarPerfilOperativoEmergencia(params: {
+  tipoNombre?: string | null;
+  actaFormato?: string | null;
+  unidades?: string[];
+}): GrupoEstadoOperativo {
+  if (params.actaFormato === 'AMBULANCIA_M19' || params.actaFormato === 'AMBULANCIA_M20') {
+    return 'AMBULANCIA';
+  }
+  if (params.actaFormato === 'INCENDIOS') {
+    return 'INCENDIO';
+  }
+  const t = normalizarBusqueda(params.tipoNombre);
+  if (
+    t.includes('incendio') ||
+    t.includes('fuego') ||
+    t.includes('quema') ||
+    t.includes('maleza') ||
+    t.includes('estructural') ||
+    t.includes('corto circuito') ||
+    t.includes('fuga de gas')
+  ) {
+    return 'INCENDIO';
+  }
+  if (
+    t.includes('ambulancia') ||
+    t.includes('prehosp') ||
+    t.includes('medic') ||
+    t.includes('traslado') ||
+    t.includes('paciente') ||
+    t.includes('herido') ||
+    t.includes('lesion') ||
+    t.includes('accidente') ||
+    t.includes('trauma')
+  ) {
+    return 'AMBULANCIA';
+  }
+  const cods = (params.unidades ?? []).map((u) => u.trim().toUpperCase());
+  if (cods.some((c) => c === 'M-18' || c === 'M-19' || c === 'M-20')) {
+    return 'AMBULANCIA';
+  }
+  if (cods.some((c) => ['M-41', 'M-43', 'M-44', 'M-49', 'M-50', 'M-66'].includes(c))) {
+    return 'INCENDIO';
+  }
+  return 'GENERAL';
+}
 
 export const PRIORIDAD_LABELS: Record<PrioridadEmergencia, string> = {
   CRITICA: 'Crítica',

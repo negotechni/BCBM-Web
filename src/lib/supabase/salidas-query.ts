@@ -13,7 +13,28 @@ interface RawSalidaRow {
   unidad: { codigo: string } | { codigo: string }[] | null;
   operador: { id: number; nombre: string; apellido: string } | { id: number; nombre: string; apellido: string }[] | null;
   jefe: { id: number; nombre: string; apellido: string } | { id: number; nombre: string; apellido: string }[] | null;
-  emergencia: { numero_acta: string | null; escuadra: string | null; direccion: string | null } | { numero_acta: string | null; escuadra: string | null; direccion: string | null }[] | null;
+  emergencia:
+    | {
+        numero_acta: string | null;
+        escuadra: string | null;
+        direccion: string | null;
+        estado: string | null;
+        estado_operativo: string | null;
+        estado_operativo_nota: string | null;
+        estado_operativo_actualizado_en: string | null;
+        tipo: { nombre: string } | { nombre: string }[] | null;
+      }
+    | {
+        numero_acta: string | null;
+        escuadra: string | null;
+        direccion: string | null;
+        estado: string | null;
+        estado_operativo: string | null;
+        estado_operativo_nota: string | null;
+        estado_operativo_actualizado_en: string | null;
+        tipo: { nombre: string } | { nombre: string }[] | null;
+      }[]
+    | null;
   otro_servicio: { escuadra_departamento: string; tipo: string; detalle: string } | { escuadra_departamento: string; tipo: string; detalle: string }[] | null;
   salida_participante: { bombero: { id: number; nombre: string; apellido: string } | { id: number; nombre: string; apellido: string }[] | null }[] | null;
 }
@@ -37,6 +58,8 @@ export function mapearSalidas(rows: RawSalidaRow[]): SalidaView[] {
       .sort((a, b) => a.id - b.id)
       .map((b) => ({ id: b.id, nombre: `${b.nombre} ${b.apellido}` }));
 
+    const emTipo = em ? primero(em.tipo) : null;
+
     return {
       id: r.id,
       emergencia_id: r.emergencia_id,
@@ -54,6 +77,12 @@ export function mapearSalidas(rows: RawSalidaRow[]): SalidaView[] {
       tipo_servicio: os ? os.tipo : null,
       detalle: os ? os.detalle : (em?.direccion ?? null),
       numero_acta: em ? em.numero_acta : null,
+      emergencia_estado: (em?.estado as SalidaView['emergencia_estado']) ?? null,
+      emergencia_estado_operativo:
+        (em?.estado_operativo as SalidaView['emergencia_estado_operativo']) ?? null,
+      emergencia_estado_operativo_nota: em?.estado_operativo_nota ?? null,
+      emergencia_estado_operativo_actualizado_en: em?.estado_operativo_actualizado_en ?? null,
+      emergencia_tipo_nombre: emTipo?.nombre ?? null,
     };
   });
 }
@@ -75,7 +104,7 @@ export async function consultarSalidas(
        unidad:unidad_id(codigo),
        operador:operador_id(id, nombre, apellido),
        jefe:jefe_id(id, nombre, apellido),
-       emergencia:emergencia_id(numero_acta, escuadra, direccion),
+       emergencia:emergencia_id(numero_acta, escuadra, direccion, estado, estado_operativo, estado_operativo_nota, estado_operativo_actualizado_en, tipo:tipo_id(nombre)),
        otro_servicio:otro_servicio_id(escuadra_departamento, tipo, detalle),
        salida_participante(bombero:bombero_id(id, nombre, apellido))`,
     )

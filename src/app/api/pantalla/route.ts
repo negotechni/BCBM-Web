@@ -17,7 +17,7 @@ export async function GET() {
       supabase
         .from('emergencia')
         .select(
-          'id, numero_acta, direccion, descripcion, prioridad, estado, fecha_hora, escuadra, latitud, longitud, tipo:tipo_id(nombre)',
+          'id, numero_acta, direccion, descripcion, prioridad, estado, estado_operativo, estado_operativo_nota, fecha_hora, escuadra, latitud, longitud, tipo:tipo_id(nombre)',
         )
         .neq('estado', 'CERRADA')
         .order('fecha_hora', { ascending: false })
@@ -54,6 +54,8 @@ export async function GET() {
         direccion: e.direccion,
         prioridad: e.prioridad,
         estado: e.estado,
+        estado_operativo: e.estado_operativo ?? null,
+        estado_operativo_nota: e.estado_operativo_nota ?? null,
         fecha_hora: e.fecha_hora,
         escuadra: e.escuadra,
         latitud: e.latitud,

@@ -2,18 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   Compass,
   Copy,
   Edit3,
   ExternalLink,
   Eye,
   FileDown,
+  FileText,
+  Flame,
   Loader2,
   MapPin,
   MapPinCheck,
   Navigation,
+  Phone,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -22,6 +28,7 @@ import {
   Timer,
   Trash2,
   Truck,
+  User,
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
@@ -63,6 +70,7 @@ import { Modal } from '@/components/ui/Modal';
 import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
 import { ActaOficialPanel } from './ActaOficialPanel';
 import { DespachoView } from './DespachoView';
+import { EstadoOperativoBadge, EstadoOperativoSelector } from './EstadoOperativoSelector';
 
 function tonoEstadoEmergencia(e: EstadoEmergenciaDb): 'warning' | 'ok' | 'neutral' {
   if (e === 'REPORTADA') return 'warning';
@@ -229,6 +237,28 @@ export function EmergenciasView() {
     () => salidasSel.filter((s) => Boolean(s.llegada) && !s.retorno),
     [salidasSel],
   );
+
+  const resumenMes = useMemo(() => {
+    let reportadas = 0;
+    let enCurso = 0;
+    let cerradas = 0;
+    let unidadesFuera = 0;
+    for (const e of emergencias) {
+      if (e.estado === 'REPORTADA') reportadas++;
+      else if (e.estado === 'EN_CURSO') enCurso++;
+      else if (e.estado === 'CERRADA') cerradas++;
+      for (const s of e.salidas ?? []) {
+        if (!s.retorno) unidadesFuera++;
+      }
+    }
+    return {
+      total: emergencias.length,
+      reportadas,
+      enCurso,
+      cerradas,
+      unidadesFuera,
+    };
+  }, [emergencias]);
 
   function limpiarFiltros() {
     setEstadoFiltro('');
@@ -664,39 +694,141 @@ export function EmergenciasView() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-[10px] font-bold tracking-wider text-[#a6232a]">OPERACIONES</div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20282f]">
-            Emergencias del mes
-          </h1>
-          <p className="text-xs sm:text-sm text-[#697580]">
-            Abre actas durante la llamada, despacha unidades y da seguimiento a llegadas, retornos y
-            cierre.
-          </p>
+      {/* Encabezado ejecutivo con KPIs del mes y acción principal */}
+      <div className="rounded-2xl border border-[#e0e6ec] bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-[#651a21] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#f8d778]">
+                Cabina de Operaciones
+              </span>
+              <span className="text-xs font-semibold text-[#697580]">
+                {MESES_ES.find((m) => m.valor === mes)?.nombre ?? mes} {anio}
+              </span>
+            </div>
+            <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#20282f]">
+              Emergencias del mes
+            </h1>
+            <p className="mt-0.5 text-xs sm:text-sm text-[#697580]">
+              Gestiona actas durante la llamada, actualiza la situación por radio en 1 clic y controla
+              salidas, llegadas y retornos.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void cargar()}
+              disabled={loading}
+              className="bcbm-btn bcbm-btn-secondary px-2.5"
+              title="Actualizar listado"
+              aria-label="Actualizar emergencias"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTipoEdit(null);
+                setTipoNombre('');
+                setTipoError(null);
+                setModalTipos(true);
+              }}
+              className="bcbm-btn bcbm-btn-secondary"
+            >
+              <Settings2 className="h-4 w-4" />
+              <span>Tipos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => abrirFormulario(null)}
+              className="bcbm-btn bcbm-btn-primary shadow-xs"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nueva emergencia</span>
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+
+        {/* Tarjetas KPI clickeables para filtrar rápidamente */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <button
             type="button"
-            onClick={() => {
-              setTipoEdit(null);
-              setTipoNombre('');
-              setTipoError(null);
-              setModalTipos(true);
-            }}
-            className="bcbm-btn bcbm-btn-secondary"
+            onClick={() => setEstadoFiltro('')}
+            className={`rounded-xl border p-3 text-left transition-all ${
+              estadoFiltro === ''
+                ? 'border-[#651a21] bg-[#fdf5f6] ring-1 ring-[#651a21]/20'
+                : 'border-[#e5eaee] bg-[#f8fafc] hover:bg-white'
+            }`}
           >
-            <Settings2 className="h-4 w-4" />
-            <span>Gestionar tipos</span>
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#697580]">
+              <span>Actas del mes</span>
+              <FileText className="h-3.5 w-3.5 text-[#651a21]" />
+            </div>
+            <div className="mt-1 font-display text-2xl font-extrabold text-[#20282f]">
+              {resumenMes.total}
+            </div>
           </button>
+
           <button
             type="button"
-            onClick={() => abrirFormulario(null)}
-            className="bcbm-btn bcbm-btn-primary"
+            onClick={() => setEstadoFiltro(estadoFiltro === 'REPORTADA' ? '' : 'REPORTADA')}
+            className={`rounded-xl border p-3 text-left transition-all ${
+              estadoFiltro === 'REPORTADA'
+                ? 'border-[#d97706] bg-[#fffbeb] ring-1 ring-[#d97706]/30'
+                : 'border-[#e5eaee] bg-[#f8fafc] hover:bg-white'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            <span>Nueva emergencia</span>
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#8a5d10]">
+              <span>Pendientes</span>
+              <AlertCircle className="h-3.5 w-3.5 text-[#d97706]" />
+            </div>
+            <div className="mt-1 font-display text-2xl font-extrabold text-[#9a630a]">
+              {resumenMes.reportadas}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEstadoFiltro(estadoFiltro === 'EN_CURSO' ? '' : 'EN_CURSO')}
+            className={`rounded-xl border p-3 text-left transition-all ${
+              estadoFiltro === 'EN_CURSO'
+                ? 'border-[#b8242c] bg-[#fef2f2] ring-1 ring-[#b8242c]/30'
+                : 'border-[#e5eaee] bg-[#f8fafc] hover:bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#9b1c24]">
+              <span>En proceso</span>
+              <Flame className="h-3.5 w-3.5 text-[#b8242c]" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-display text-2xl font-extrabold text-[#b8242c]">
+                {resumenMes.enCurso}
+              </span>
+              {resumenMes.unidadesFuera > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#fce5e7] px-2 py-0.5 text-[10px] font-bold text-[#a31d25]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#b8242c] animate-pulse" />
+                  {resumenMes.unidadesFuera} en calle
+                </span>
+              )}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEstadoFiltro(estadoFiltro === 'CERRADA' ? '' : 'CERRADA')}
+            className={`rounded-xl border p-3 text-left transition-all ${
+              estadoFiltro === 'CERRADA'
+                ? 'border-[#1f6b40] bg-[#effaf3] ring-1 ring-[#1f6b40]/30'
+                : 'border-[#e5eaee] bg-[#f8fafc] hover:bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#1f6b40]">
+              <span>Cerradas</span>
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#1f6b40]" />
+            </div>
+            <div className="mt-1 font-display text-2xl font-extrabold text-[#1f6b40]">
+              {resumenMes.cerradas}
+            </div>
           </button>
         </div>
       </div>
@@ -704,16 +836,47 @@ export function EmergenciasView() {
       <FeedbackBanner tipo="error" mensaje={error} onClose={() => setError(null)} />
       <FeedbackBanner tipo="ok" mensaje={okMsg} onClose={() => setOkMsg(null)} />
 
-      {/* Filtros */}
-      <div className="bcbm-card p-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
-          <div>
+      {/* Barra de filtros compacta */}
+      <div className="bcbm-card p-3.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-12 items-end">
+          <div className="lg:col-span-2">
+            <label htmlFor="em-mes" className="bcbm-label">
+              Mes
+            </label>
+            <select
+              id="em-mes"
+              className="bcbm-input text-xs"
+              value={mes}
+              onChange={(e) => setMes(Number(e.target.value))}
+            >
+              {MESES_ES.map((m) => (
+                <option key={m.valor} value={m.valor}>
+                  {m.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="lg:col-span-1">
+            <label htmlFor="em-anio" className="bcbm-label">
+              Año
+            </label>
+            <input
+              id="em-anio"
+              type="number"
+              min={1900}
+              max={9998}
+              className="bcbm-input text-xs"
+              value={anio}
+              onChange={(e) => setAnio(Number(e.target.value))}
+            />
+          </div>
+          <div className="lg:col-span-2">
             <label htmlFor="em-estado" className="bcbm-label">
               Estado
             </label>
             <select
               id="em-estado"
-              className="bcbm-input"
+              className="bcbm-input text-xs"
               value={estadoFiltro}
               onChange={(e) => setEstadoFiltro(e.target.value)}
             >
@@ -723,13 +886,13 @@ export function EmergenciasView() {
               <option value="CERRADA">Cerrada</option>
             </select>
           </div>
-          <div>
+          <div className="lg:col-span-2">
             <label htmlFor="em-tipo" className="bcbm-label">
               Tipo
             </label>
             <select
               id="em-tipo"
-              className="bcbm-input"
+              className="bcbm-input text-xs"
               value={tipoFiltro}
               onChange={(e) => setTipoFiltro(e.target.value)}
             >
@@ -741,57 +904,29 @@ export function EmergenciasView() {
               ))}
             </select>
           </div>
-          <div>
-            <label htmlFor="em-mes" className="bcbm-label">
-              Mes
-            </label>
-            <select
-              id="em-mes"
-              className="bcbm-input"
-              value={mes}
-              onChange={(e) => setMes(Number(e.target.value))}
-            >
-              {MESES_ES.map((m) => (
-                <option key={m.valor} value={m.valor}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="em-anio" className="bcbm-label">
-              Año
-            </label>
-            <input
-              id="em-anio"
-              type="number"
-              min={1900}
-              max={9998}
-              className="bcbm-input"
-              value={anio}
-              onChange={(e) => setAnio(Number(e.target.value))}
-            />
-          </div>
-          <div>
+          <div className="lg:col-span-2">
             <label htmlFor="em-acta" className="bcbm-label">
               N.º de acta
             </label>
-            <input
-              id="em-acta"
-              type="text"
-              className="bcbm-input"
-              placeholder="Ej. A-025"
-              value={numeroFiltro}
-              onChange={(e) => setNumeroFiltro(e.target.value)}
-            />
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#89949e]" />
+              <input
+                id="em-acta"
+                type="text"
+                className="bcbm-input pl-8 text-xs"
+                placeholder="Ej. A-025"
+                value={numeroFiltro}
+                onChange={(e) => setNumeroFiltro(e.target.value)}
+              />
+            </div>
           </div>
-          <div>
+          <div className="lg:col-span-1">
             <label htmlFor="em-esc" className="bcbm-label">
               Escuadra
             </label>
             <select
               id="em-esc"
-              className="bcbm-input"
+              className="bcbm-input text-xs"
               value={escuadraFiltro}
               onChange={(e) => setEscuadraFiltro(e.target.value)}
             >
@@ -803,12 +938,12 @@ export function EmergenciasView() {
               ))}
             </select>
           </div>
-          <div className="col-span-2 sm:col-span-3 lg:col-span-1 flex items-end gap-2">
+          <div className="col-span-2 sm:col-span-3 lg:col-span-2 flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void cargar()}
               disabled={loading}
-              className="bcbm-btn bcbm-btn-primary flex-1"
+              className="bcbm-btn bcbm-btn-primary flex-1 text-xs py-2"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Filtrar</span>
@@ -816,323 +951,592 @@ export function EmergenciasView() {
             <button
               type="button"
               onClick={limpiarFiltros}
-              className="bcbm-btn bcbm-btn-secondary px-2.5"
+              className="bcbm-btn bcbm-btn-secondary px-2.5 text-xs py-2"
               title="Restablecer filtros"
             >
               Limpiar
             </button>
           </div>
         </div>
-        <div className="mt-2.5 text-xs text-[#697580]">
-          {emergencias.length === 1 ? '1 acta encontrada' : `${emergencias.length} actas encontradas`}
-        </div>
       </div>
 
-      {/* Barra de acciones contextual del acta seleccionada */}
-      {seleccionada && (
-        <div className="bcbm-card border-l-4 border-l-[#b8242c] p-4">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-base font-bold text-[#20282f]">
-                  Acta {refActa(seleccionada)}
-                </span>
-                <Badge
-                  label={ESTADO_EMERGENCIA_LABELS[seleccionada.estado]}
-                  tone={tonoEstadoEmergencia(seleccionada.estado)}
-                />
-                {seleccionada.prioridad && (
-                  <Badge label={PRIORIDAD_LABELS[seleccionada.prioridad]} />
-                )}
-                <span className="text-xs text-[#697580]">
-                  {seleccionada.tipo_nombre || 'Sin clasificar'} · {seleccionada.direccion || 'Sin dirección'}
-                </span>
-              </div>
-              {salidasSel.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {salidasSel.map((s) => {
-                    const activa = !s.retorno;
-                    const enLugar = Boolean(s.llegada) && !s.retorno;
-                    const segs = activa ? segundosDesdeManagua(enLugar ? s.llegada : s.salida, ahoraMs) : 0;
-                    return (
-                      <span
-                        key={s.id}
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 ${
-                          activa
-                            ? 'border-[#e8cc84] bg-[#fffaf0] text-[#5c3e08]'
-                            : 'border-[#e0e5e9] bg-[#f8f9fb] text-[#34414c]'
-                        }`}
-                      >
-                        <strong>{s.unidad_codigo}</strong>:{' '}
-                        {s.retorno ? 'Retornó' : enLugar ? 'En lugar' : 'En camino'}
-                        {activa && (
-                          <span className="inline-flex items-center gap-0.5 font-mono font-bold text-[#b8242c]">
-                            <Timer className="h-3 w-3" />
-                            {formatearCronometro(segs)}
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void copiarFicha(seleccionada)}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#34414c] hover:bg-[#edf1f4]"
-                >
-                  {copiadoId === seleccionada.id ? (
-                    <Check className="h-3 w-3 text-[#1f6b40]" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-[#651a21]" />
-                  )}
-                  <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar ficha'}</span>
-                </button>
-                <a
-                  href={urlWhatsappCompartir(
-                    textoFichaWhatsapp({
-                      acta: `Acta ${refActa(seleccionada)}`,
-                      tipo: seleccionada.tipo_nombre || 'Sin clasificar',
-                      prioridad: seleccionada.prioridad,
-                      direccion: seleccionada.direccion,
-                      escuadra: seleccionada.escuadra,
-                      unidades: (seleccionada.salidas ?? []).map((s) => s.unidad_codigo),
-                      latitud: seleccionada.latitud,
-                      longitud: seleccionada.longitud,
-                    }),
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-[#bde0cb] bg-[#eaf7ef] px-2 py-1 text-[11px] font-bold text-[#1f6b40] hover:bg-[#dbf1e3]"
-                >
-                  <span>Enviar WhatsApp</span>
-                </a>
-                <a
-                  href={`/api/emergencias/${seleccionada.id}/acta-pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#651a21] hover:bg-[#fdf2f3]"
-                >
-                  <FileDown className="h-3 w-3" />
-                  <span>Acta Oficial PDF</span>
-                </a>
-                {seleccionada.latitud !== null && seleccionada.longitud !== null && (
-                  <>
-                    <a
-                      href={urlGoogleMaps(seleccionada.latitud, seleccionada.longitud)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      <span>Google Maps</span>
-                    </a>
-                    <a
-                      href={urlWaze(seleccionada.latitud, seleccionada.longitud)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
-                    >
-                      <Navigation className="h-3 w-3" />
-                      <span>Waze</span>
-                    </a>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={seleccionada.estado === 'CERRADA' || cargandoDetalle}
-                onClick={() => abrirDetalle(seleccionada.id)}
-                className="bcbm-btn bcbm-btn-primary text-xs"
-              >
-                <Truck className="h-3.5 w-3.5" />
-                <span>Despachar / salidas</span>
-              </button>
-              {pendientesLlegada.length === 1 ? (
-                <button
-                  type="button"
-                  disabled={quickBusy}
-                  onClick={() => void registrarMovUnClic(pendientesLlegada[0], true)}
-                  className="bcbm-btn bcbm-btn-primary text-xs"
-                  title="Registra la llegada al lugar en 1 clic con hora actual de Managua"
-                >
-                  {quickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                  <span>Llegó ahora ({pendientesLlegada[0].unidad_codigo})</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={pendientesLlegada.length === 0}
-                  onClick={() => abrirMovimientoRapido(true)}
-                  className="bcbm-btn bcbm-btn-secondary text-xs"
-                >
-                  <MapPinCheck className="h-3.5 w-3.5" />
-                  <span>Registrar llegada</span>
-                </button>
-              )}
-              {pendientesRetorno.length === 1 ? (
-                <button
-                  type="button"
-                  disabled={quickBusy}
-                  onClick={() => void registrarMovUnClic(pendientesRetorno[0], false)}
-                  className="bcbm-btn bcbm-btn-primary text-xs"
-                  title="Registra el retorno a estación en 1 clic con hora actual de Managua"
-                >
-                  {quickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                  <span>Retornó ahora ({pendientesRetorno[0].unidad_codigo})</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={pendientesRetorno.length === 0}
-                  onClick={() => abrirMovimientoRapido(false)}
-                  className="bcbm-btn bcbm-btn-secondary text-xs"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Registrar retorno</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => abrirDetalle(seleccionada.id)}
-                disabled={cargandoDetalle}
-                className="bcbm-btn bcbm-btn-secondary text-xs"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                <span>Detalle</span>
-              </button>
-              <button
-                type="button"
-                disabled={seleccionada.estado === 'CERRADA'}
-                onClick={() => abrirFormulario(seleccionada)}
-                className="bcbm-btn bcbm-btn-secondary text-xs"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                <span>Editar</span>
-              </button>
-              <button
-                type="button"
-                disabled={seleccionada.estado === 'CERRADA'}
-                onClick={() => abrirCierre(seleccionada)}
-                className="bcbm-btn bcbm-btn-secondary text-xs"
-              >
-                <CheckSquare className="h-3.5 w-3.5" />
-                <span>Cerrar acta</span>
-              </button>
-              <button
-                type="button"
-                disabled={seleccionada.estado !== 'REPORTADA'}
-                onClick={eliminarSeleccionada}
-                className="bcbm-btn bcbm-btn-danger text-xs"
-                title={
-                  seleccionada.estado !== 'REPORTADA'
-                    ? 'Solo se pueden eliminar actas en estado Pendiente sin salidas'
-                    : 'Eliminar acta pendiente'
-                }
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Eliminar</span>
-              </button>
-            </div>
+      {/* Espacio maestro-detalle: Listado limpio (izq) + Ficha de mando y radio (der) */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 items-start">
+        {/* Columna izquierda: Listado de actas */}
+        <div className="xl:col-span-7 bcbm-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#e5eaee] bg-[#fafbfc] px-4 py-2.5">
+            <span className="font-display text-sm font-bold text-[#20282f]">
+              Listado de actas ({emergencias.length})
+            </span>
+            <span className="text-[11px] text-[#697580]">
+              Clic para operar · Doble clic para abrir acta completa
+            </span>
           </div>
-        </div>
-      )}
 
-      {/* Tabla principal */}
-      <div className="bcbm-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="bcbm-table">
-            <thead>
-              <tr>
-                <th>N.º de acta</th>
-                <th>Estado</th>
-                <th>Tipo</th>
-                <th>Unidad(es)</th>
-                <th>Sale</th>
-                <th>Llega</th>
-                <th>Retorna</th>
-                <th>Dirección</th>
-                <th>Prioridad</th>
-                <th>Fecha del reporte</th>
-                <th>Escuadra</th>
-                <th>Registrada por</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={12} className="py-10 text-center text-[#697580]">
-                    <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#b8242c]" />
-                    <div className="mt-2 text-xs">Consultando emergencias…</div>
-                  </td>
-                </tr>
-              ) : emergencias.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="py-10 text-center text-sm text-[#697580]">
-                    No hay emergencias para los filtros seleccionados.
-                  </td>
-                </tr>
-              ) : (
-                emergencias.map((e) => {
+          {loading ? (
+            <div className="py-14 text-center text-[#697580]">
+              <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#b8242c]" />
+              <div className="mt-2 text-xs font-medium">Consultando emergencias…</div>
+            </div>
+          ) : emergencias.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f4f6f8] text-[#89949e]">
+                <Flame className="h-6 w-6" />
+              </div>
+              <p className="mt-3 text-sm font-bold text-[#20282f]">
+                No hay emergencias para los filtros seleccionados
+              </p>
+              <p className="mt-1 text-xs text-[#697580]">
+                Cambia el mes/filtros o registra una nueva emergencia con el botón superior.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Vista tarjetas en pantallas pequeñas (< md) */}
+              <div className="divide-y divide-[#edf0f3] md:hidden">
+                {emergencias.map((e) => {
                   const movs = e.salidas ?? [];
-                  const unidadesTxt =
-                    movs.length === 0 ? '—' : movs.map((s) => s.unidad_codigo).join(' | ');
-                  const saleTxt =
-                    movs.length === 0
-                      ? '—'
-                      : movs.map((s) => `${s.unidad_codigo} ${formatearFechaHora(s.salida, '—', false)}`).join(' | ');
-                  const llegaTxt =
-                    movs.length === 0
-                      ? '—'
-                      : movs.map((s) => `${s.unidad_codigo} ${formatearFechaHora(s.llegada, 'Pend.', false)}`).join(' | ');
-                  const retornaTxt =
-                    movs.length === 0
-                      ? '—'
-                      : movs.map((s) => `${s.unidad_codigo} ${formatearFechaHora(s.retorno, 'Pend.', false)}`).join(' | ');
+                  const selected = e.id === selectedId;
                   return (
-                    <tr
+                    <div
                       key={e.id}
                       onClick={() => setSelectedId(e.id)}
-                      onDoubleClick={() => abrirDetalle(e.id)}
-                      className={`cursor-pointer ${e.id === selectedId ? 'bcbm-row-selected' : ''}`}
+                      className={`p-3.5 space-y-2 cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-[#fdf4f5] border-l-4 border-l-[#b8242c]'
+                          : 'hover:bg-[#f8fafc]'
+                      }`}
                     >
-                      <td className="font-bold whitespace-nowrap">{refActa(e)}</td>
-                      <td>
-                        <Badge
-                          label={ESTADO_EMERGENCIA_LABELS[e.estado]}
-                          tone={tonoEstadoEmergencia(e.estado)}
-                        />
-                      </td>
-                      <td className="whitespace-nowrap">{e.tipo_nombre || 'Sin clasificar'}</td>
-                      <td className="font-semibold whitespace-nowrap">{unidadesTxt}</td>
-                      <td className="max-w-[180px] truncate" title={saleTxt}>
-                        {saleTxt}
-                      </td>
-                      <td className="max-w-[180px] truncate" title={llegaTxt}>
-                        {llegaTxt}
-                      </td>
-                      <td className="max-w-[180px] truncate" title={retornaTxt}>
-                        {retornaTxt}
-                      </td>
-                      <td className="max-w-[220px] truncate" title={e.direccion ?? ''}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-sm font-extrabold text-[#20282f]">
+                              Acta {refActa(e)}
+                            </span>
+                            <Badge
+                              label={ESTADO_EMERGENCIA_LABELS[e.estado]}
+                              tone={tonoEstadoEmergencia(e.estado)}
+                            />
+                            {e.prioridad && <Badge label={PRIORIDAD_LABELS[e.prioridad]} />}
+                          </div>
+                          {e.estado_operativo && (
+                            <div className="mt-1">
+                              <EstadoOperativoBadge
+                                estado={e.estado_operativo}
+                                nota={e.estado_operativo_nota}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-[#697580]">
+                          {formatearFechaHora(e.fecha_hora, '—', false)}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-[#20282f]">
+                        {e.tipo_nombre || 'Sin clasificar'}
+                      </div>
+                      <div className="text-xs text-[#546470] line-clamp-2">
                         {e.direccion || 'Sin dirección'}
-                      </td>
-                      <td>
-                        {e.prioridad ? <Badge label={PRIORIDAD_LABELS[e.prioridad]} /> : '—'}
-                      </td>
-                      <td className="whitespace-nowrap">{formatearFechaHora(e.fecha_hora)}</td>
-                      <td>{e.escuadra || '—'}</td>
-                      <td>{e.registrado_por_username || `#${e.registrado_por}`}</td>
-                    </tr>
+                      </div>
+                      {movs.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {movs.map((s) => (
+                            <span
+                              key={s.id}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#dde3e9] bg-white px-2 py-0.5 text-[11px]"
+                            >
+                              <strong className="text-[#20282f]">{s.unidad_codigo}</strong>
+                              <span className="text-[#697580]">
+                                {s.retorno
+                                  ? `Ret. ${formatearFechaHora(s.retorno, '', false)}`
+                                  : s.llegada
+                                    ? `Lleg. ${formatearFechaHora(s.llegada, '', false)}`
+                                    : `Sal. ${formatearFechaHora(s.salida, '', false)}`}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   );
-                })
-              )}
-            </tbody>
-          </table>
+                })}
+              </div>
+
+              {/* Vista tabla limpia y sin desbordamiento en tablet/desktop (md+) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="bcbm-table">
+                  <thead>
+                    <tr>
+                      <th>Acta / Reporte</th>
+                      <th>Estado y Situación</th>
+                      <th>Emergencia y Dirección</th>
+                      <th>Unidades y Horarios</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {emergencias.map((e) => {
+                      const movs = e.salidas ?? [];
+                      const selected = e.id === selectedId;
+                      return (
+                        <tr
+                          key={e.id}
+                          onClick={() => setSelectedId(e.id)}
+                          onDoubleClick={() => void abrirDetalle(e.id)}
+                          className={`cursor-pointer transition-colors ${
+                            selected ? 'bcbm-row-selected' : ''
+                          }`}
+                        >
+                          <td className="whitespace-nowrap align-top">
+                            <div className="font-display text-sm font-extrabold text-[#20282f]">
+                              {refActa(e)}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-[#697580]">
+                              {formatearFechaHora(e.fecha_hora, '—', false)}
+                            </div>
+                            {e.escuadra && (
+                              <div className="mt-0.5 text-[10px] font-semibold text-[#546470]">
+                                Esc. {e.escuadra}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="align-top whitespace-nowrap">
+                            <div className="flex flex-col items-start gap-1">
+                              <div className="flex items-center gap-1">
+                                <Badge
+                                  label={ESTADO_EMERGENCIA_LABELS[e.estado]}
+                                  tone={tonoEstadoEmergencia(e.estado)}
+                                />
+                                {e.prioridad && <Badge label={PRIORIDAD_LABELS[e.prioridad]} />}
+                              </div>
+                              {e.estado_operativo && (
+                                <EstadoOperativoBadge
+                                  estado={e.estado_operativo}
+                                  nota={e.estado_operativo_nota}
+                                />
+                              )}
+                              {e.estado_operativo_nota && (
+                                <span
+                                  className="max-w-[180px] truncate text-[10px] font-medium text-[#465560]"
+                                  title={e.estado_operativo_nota}
+                                >
+                                  {e.estado_operativo_nota}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="align-top max-w-[260px]">
+                            <div className="font-bold text-[#20282f] text-xs">
+                              {e.tipo_nombre || 'Sin clasificar'}
+                            </div>
+                            <div
+                              className="mt-0.5 text-xs text-[#546470] line-clamp-2"
+                              title={e.direccion ?? ''}
+                            >
+                              {e.direccion || 'Sin dirección'}
+                            </div>
+                            {e.solicitante && (
+                              <div className="mt-0.5 text-[10px] text-[#7a8793] truncate">
+                                Rep.: {e.solicitante}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="align-top">
+                            {movs.length === 0 ? (
+                              <span className="text-[11px] italic text-[#89949e]">
+                                Sin despacho
+                              </span>
+                            ) : (
+                              <div className="space-y-1">
+                                {movs.map((s) => {
+                                  const activa = !s.retorno;
+                                  const enLugar = Boolean(s.llegada) && !s.retorno;
+                                  return (
+                                    <div
+                                      key={s.id}
+                                      className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1 text-[11px] ${
+                                        activa
+                                          ? 'border-[#e8cc84] bg-[#fffaf0]'
+                                          : 'border-[#e4e9ee] bg-[#f8fafc]'
+                                      }`}
+                                    >
+                                      <strong className="text-[#20282f]">{s.unidad_codigo}</strong>
+                                      <span className="font-mono text-[10px] text-[#546470]">
+                                        S:{formatearFechaHora(s.salida, '—', false)}
+                                      </span>
+                                      <span className="font-mono text-[10px] text-[#546470]">
+                                        L:{formatearFechaHora(s.llegada, 'Pend.', false)}
+                                      </span>
+                                      <span className="font-mono text-[10px] text-[#546470]">
+                                        R:{formatearFechaHora(s.retorno, 'Pend.', false)}
+                                      </span>
+                                      {activa && (
+                                        <span
+                                          className={`ml-auto font-bold text-[10px] ${
+                                            enLugar ? 'text-[#8a5d10]' : 'text-[#b8242c]'
+                                          }`}
+                                        >
+                                          {enLugar ? 'En lugar' : 'En camino'}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Columna derecha: Ficha de Mando del Acta Seleccionada (sticky en escritorio) */}
+        <div className="xl:col-span-5 xl:sticky xl:top-20">
+          {!seleccionada ? (
+            <div className="bcbm-card flex flex-col items-center justify-center p-10 text-center">
+              <FileText className="h-8 w-8 text-[#a3afb9]" />
+              <p className="mt-2.5 text-sm font-bold text-[#34414c]">
+                Selecciona un acta del listado
+              </p>
+              <p className="mt-1 text-xs text-[#697580]">
+                Aquí verás la situación por radio, unidades en calle y acciones rápidas de cabina.
+              </p>
+            </div>
+          ) : (
+            <div className="bcbm-card overflow-hidden border-t-4 border-t-[#b8242c]">
+              {/* Cabecera del acta seleccionada */}
+              <div className="border-b border-[#e7ebee] bg-[#fafbfc] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="font-display text-lg font-extrabold text-[#20282f]">
+                        Acta {refActa(seleccionada)}
+                      </h2>
+                      <Badge
+                        label={ESTADO_EMERGENCIA_LABELS[seleccionada.estado]}
+                        tone={tonoEstadoEmergencia(seleccionada.estado)}
+                      />
+                      {seleccionada.prioridad && (
+                        <Badge label={PRIORIDAD_LABELS[seleccionada.prioridad]} />
+                      )}
+                    </div>
+                    <div className="mt-1 text-sm font-bold text-[#651a21]">
+                      {seleccionada.tipo_nombre || 'Sin clasificar'}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void abrirDetalle(seleccionada.id)}
+                    disabled={cargandoDetalle}
+                    className="bcbm-btn bcbm-btn-primary text-xs py-1.5"
+                  >
+                    {cargandoDetalle ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                    <span>Abrir acta completa</span>
+                  </button>
+                </div>
+
+                {/* Dirección y datos clave de llamada */}
+                <div className="space-y-1 text-xs text-[#42505b]">
+                  <div className="flex items-start gap-1.5">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b8242c]" />
+                    <span className="font-medium">
+                      {seleccionada.direccion || 'Sin dirección registrada'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#697580]">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {formatearFechaHora(seleccionada.fecha_hora)}
+                    </span>
+                    {seleccionada.solicitante && (
+                      <span className="inline-flex items-center gap-1">
+                        <User className="h-3 w-3" />
+                        {seleccionada.solicitante}
+                      </span>
+                    )}
+                    {seleccionada.telefono && (
+                      <a
+                        href={`tel:${seleccionada.telefono}`}
+                        className="inline-flex items-center gap-1 font-semibold text-[#1f4d7a] hover:underline"
+                      >
+                        <Phone className="h-3 w-3" />
+                        {seleccionada.telefono}
+                      </a>
+                    )}
+                  </div>
+                  {seleccionada.descripcion && (
+                    <p className="rounded-lg border border-[#e7ebee] bg-white px-2.5 py-2 text-[11px] text-[#42505b]">
+                      {seleccionada.descripcion}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {/* Selector rápido de situación por radio (Incendio controlado, En escena, Traslado hospital...) */}
+                <EstadoOperativoSelector
+                  emergenciaId={seleccionada.id}
+                  estadoActa={seleccionada.estado}
+                  estadoActual={seleccionada.estado_operativo}
+                  notaActual={seleccionada.estado_operativo_nota}
+                  actualizadoEn={seleccionada.estado_operativo_actualizado_en}
+                  tipoNombre={seleccionada.tipo_nombre}
+                  actaFormato={seleccionada.acta_formato}
+                  unidades={salidasSel.map((s) => s.unidad_codigo)}
+                  onUpdated={(msg) => {
+                    setOkMsg(`Acta ${refActa(seleccionada)}: ${msg}`);
+                    void cargar(true);
+                  }}
+                  onError={(msg) => setError(msg)}
+                />
+
+                {/* Unidades despachadas con acciones directas por unidad */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#34414c]">
+                      <Truck className="h-3.5 w-3.5 text-[#651a21]" />
+                      <span>Unidades despachadas ({salidasSel.length})</span>
+                    </span>
+                    {seleccionada.estado !== 'CERRADA' && (
+                      <button
+                        type="button"
+                        disabled={cargandoDetalle}
+                        onClick={() => void abrirDetalle(seleccionada.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#f2c6c9] bg-[#fdf2f3] px-2 py-0.5 text-[11px] font-bold text-[#9b1c24] hover:bg-[#fbe3e5]"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Despachar / refuerzo</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {salidasSel.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#d8dfe5] bg-[#f8fafc] p-3 text-center text-xs text-[#697580]">
+                      Ninguna unidad despachada aún para esta acta.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {salidasSel.map((s) => {
+                        const activa = !s.retorno;
+                        const enLugar = Boolean(s.llegada) && !s.retorno;
+                        const segs = activa
+                          ? segundosDesdeManagua(enLugar ? s.llegada : s.salida, ahoraMs)
+                          : 0;
+                        return (
+                          <div
+                            key={s.id}
+                            className={`rounded-xl border p-3 text-xs ${
+                              activa
+                                ? 'border-[#e8cc84] bg-[#fffcf4]'
+                                : 'border-[#e2e8ee] bg-[#f8fafc]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-display text-sm font-extrabold text-[#20282f]">
+                                  {s.unidad_codigo}
+                                </span>
+                                <Badge
+                                  label={s.retorno ? 'Retornó' : enLugar ? 'En lugar' : 'En camino'}
+                                  tone={s.retorno ? 'ok' : enLugar ? 'warning' : 'danger'}
+                                />
+                                {activa && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fce5e7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#a31d25]">
+                                    <Timer className="h-3 w-3" />
+                                    {formatearCronometro(segs)}
+                                  </span>
+                                )}
+                              </div>
+
+                              {!s.llegada && !s.retorno && (
+                                <button
+                                  type="button"
+                                  disabled={quickBusy}
+                                  onClick={() => void registrarMovUnClic(s, true)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#b8242c] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#991b22] disabled:opacity-60"
+                                >
+                                  {quickBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Zap className="h-3 w-3" />
+                                  )}
+                                  <span>Llegó ahora</span>
+                                </button>
+                              )}
+                              {Boolean(s.llegada) && !s.retorno && (
+                                <button
+                                  type="button"
+                                  disabled={quickBusy}
+                                  onClick={() => void registrarMovUnClic(s, false)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#1f6b40] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#175532] disabled:opacity-60"
+                                >
+                                  {quickBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Zap className="h-3 w-3" />
+                                  )}
+                                  <span>Retornó ahora</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#546470]">
+                              <span>
+                                Sale: <strong className="font-mono text-[#20282f]">{formatearFechaHora(s.salida, '—', false)}</strong>
+                              </span>
+                              <span>
+                                Llega: <strong className="font-mono text-[#20282f]">{formatearFechaHora(s.llegada, 'Pend.', false)}</strong>
+                              </span>
+                              <span>
+                                Retorna: <strong className="font-mono text-[#20282f]">{formatearFechaHora(s.retorno, 'Pend.', false)}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(pendientesLlegada.length > 0 || pendientesRetorno.length > 0) && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {pendientesLlegada.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => abrirMovimientoRapido(true)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#34414c] hover:bg-[#edf1f4]"
+                        >
+                          <MapPinCheck className="h-3 w-3" />
+                          <span>Llegada otra hora…</span>
+                        </button>
+                      )}
+                      {pendientesRetorno.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => abrirMovimientoRapido(false)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2 py-1 text-[11px] font-semibold text-[#34414c] hover:bg-[#edf1f4]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Retorno otra hora…</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Acciones de gestión del acta y compartir */}
+                <div className="space-y-2.5 border-t border-[#edf0f3] pt-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={seleccionada.estado === 'CERRADA'}
+                      onClick={() => void abrirFormulario(seleccionada)}
+                      className="bcbm-btn bcbm-btn-secondary text-xs py-1.5"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={seleccionada.estado === 'CERRADA'}
+                      onClick={() => abrirCierre(seleccionada)}
+                      className="bcbm-btn bcbm-btn-secondary border-[#bde0cb] bg-[#f4fbf7] text-[#1f6b40] hover:bg-[#e5f6ec] text-xs py-1.5"
+                    >
+                      <CheckSquare className="h-3.5 w-3.5" />
+                      <span>Cerrar acta</span>
+                    </button>
+                    <a
+                      href={`/api/emergencias/${seleccionada.id}/acta-pdf`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bcbm-btn bcbm-btn-secondary text-xs py-1.5 text-[#651a21]"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      <span>PDF Oficial</span>
+                    </a>
+                    {seleccionada.estado === 'REPORTADA' && (
+                      <button
+                        type="button"
+                        onClick={eliminarSeleccionada}
+                        className="bcbm-btn bcbm-btn-danger text-xs py-1.5 ml-auto"
+                        title="Eliminar acta pendiente sin salidas"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Eliminar</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void copiarFicha(seleccionada)}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#34414c] hover:bg-[#edf1f4]"
+                    >
+                      {copiadoId === seleccionada.id ? (
+                        <Check className="h-3 w-3 text-[#1f6b40]" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-[#651a21]" />
+                      )}
+                      <span>{copiadoId === seleccionada.id ? 'Copiado' : 'Copiar ficha'}</span>
+                    </button>
+                    <a
+                      href={urlWhatsappCompartir(
+                        textoFichaWhatsapp({
+                          acta: `Acta ${refActa(seleccionada)}`,
+                          tipo: seleccionada.tipo_nombre || 'Sin clasificar',
+                          prioridad: seleccionada.prioridad,
+                          direccion: seleccionada.direccion,
+                          escuadra: seleccionada.escuadra,
+                          unidades: (seleccionada.salidas ?? []).map((s) => s.unidad_codigo),
+                          latitud: seleccionada.latitud,
+                          longitud: seleccionada.longitud,
+                        }),
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#bde0cb] bg-[#eaf7ef] px-2.5 py-1 text-[11px] font-bold text-[#1f6b40] hover:bg-[#dbf1e3]"
+                    >
+                      <span>WhatsApp</span>
+                    </a>
+                    {seleccionada.latitud !== null && seleccionada.longitud !== null && (
+                      <>
+                        <a
+                          href={urlGoogleMaps(seleccionada.latitud, seleccionada.longitud)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>Maps</span>
+                        </a>
+                        <a
+                          href={urlWaze(seleccionada.latitud, seleccionada.longitud)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
+                        >
+                          <Navigation className="h-3 w-3" />
+                          <span>Waze</span>
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1660,6 +2064,24 @@ export function EmergenciasView() {
       >
         {detalleActa && (
           <div className="space-y-5">
+            {/* Cambio rápido de estado operativo por radio directamente desde el acta abierta */}
+            <EstadoOperativoSelector
+              emergenciaId={detalleActa.id}
+              estadoActa={detalleActa.estado}
+              estadoActual={detalleActa.estado_operativo}
+              notaActual={detalleActa.estado_operativo_nota}
+              actualizadoEn={detalleActa.estado_operativo_actualizado_en}
+              tipoNombre={detalleActa.tipo_nombre}
+              actaFormato={detalleActa.acta_formato}
+              unidades={(detalleActa.salidas ?? []).map((s) => s.unidad_codigo)}
+              onUpdated={(msg) => {
+                setOkMsg(`Acta ${refActa(detalleActa)}: ${msg}`);
+                void cargar(true);
+                void abrirDetalle(detalleActa.id);
+              }}
+              onError={(msg) => setError(msg)}
+            />
+
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#e0e5e9] bg-[#f8f9fb] p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <span className="font-semibold text-[#697580]">Estado:</span>{' '}

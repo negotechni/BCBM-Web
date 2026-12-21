@@ -17,7 +17,9 @@ export async function GET(
       supabase
         .from('emergencia')
         .select(
-          `id, version, tipo_id, direccion, descripcion, prioridad, estado, fecha_hora, fecha_cierre,
+          `id, version, tipo_id, direccion, descripcion, prioridad, estado,
+           estado_operativo, estado_operativo_nota, estado_operativo_actualizado_en,
+           fecha_hora, fecha_cierre,
            registrado_por, numero_acta, escuadra, solicitante, telefono, descripcion_final, resultado,
            latitud, longitud, afectado_nombre, afectado_cedula, personas_atendidas, personas_lesionadas,
            personas_evacuadas, personas_fallecidas, hospital_codigo, hospital_detalle, causa_probable,

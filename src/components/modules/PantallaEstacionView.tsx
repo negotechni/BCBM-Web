@@ -23,12 +23,18 @@ import {
   segundosDesdeManagua,
 } from '@/lib/domain/cabina-helpers';
 import {
+  ESTADO_OPERATIVO_META,
   ESTADO_UNIDAD_LABELS,
   nombreTipoServicio,
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
 import { ahoraManaguaIso, fechaCompletaManagua, formatearFechaHora } from '@/lib/domain/datetime';
-import type { PrioridadEmergencia, SalidaView, UnidadRow } from '@/lib/domain/types';
+import type {
+  EstadoOperativoEmergencia,
+  PrioridadEmergencia,
+  SalidaView,
+  UnidadRow,
+} from '@/lib/domain/types';
 import {
   guardarSonidoSilenciado,
   reproducirAlertaCabina,
@@ -45,6 +51,8 @@ interface PantallaData {
     direccion: string | null;
     prioridad: PrioridadEmergencia | null;
     estado: string;
+    estado_operativo?: EstadoOperativoEmergencia | null;
+    estado_operativo_nota?: string | null;
     fecha_hora: string;
     escuadra: string | null;
   }[];
@@ -273,25 +281,37 @@ export function PantallaEstacionView() {
                           : 'border-l-[#4da3ff] bg-[#1b242d]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-display text-lg font-bold text-white">
                         {em.numero_acta ? `Acta ${em.numero_acta}` : `Emergencia #${em.id}`} ·{' '}
                         {em.tipo_nombre}
                       </span>
-                      {em.prioridad && (
-                        <span
-                          className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${
-                            esCritica
-                              ? 'bg-[#e53935] text-white'
-                              : esAlta
-                                ? 'bg-[#d79a1e] text-slate-950'
-                                : 'bg-slate-700 text-slate-100'
-                          }`}
-                        >
-                          {PRIORIDAD_LABELS[em.prioridad]}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {em.estado_operativo && em.estado_operativo in ESTADO_OPERATIVO_META && (
+                          <span className="rounded bg-emerald-500/20 border border-emerald-400/50 px-2 py-0.5 text-xs font-bold text-emerald-200">
+                            {ESTADO_OPERATIVO_META[em.estado_operativo].label}
+                          </span>
+                        )}
+                        {em.prioridad && (
+                          <span
+                            className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${
+                              esCritica
+                                ? 'bg-[#e53935] text-white'
+                                : esAlta
+                                  ? 'bg-[#d79a1e] text-slate-950'
+                                  : 'bg-slate-700 text-slate-100'
+                            }`}
+                          >
+                            {PRIORIDAD_LABELS[em.prioridad]}
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    {em.estado_operativo_nota && (
+                      <p className="mt-1 text-xs font-semibold text-emerald-300">
+                        Radio: {em.estado_operativo_nota}
+                      </p>
+                    )}
                     <p className="mt-1 text-sm text-slate-200">
                       {em.direccion || 'Sin dirección registrada'}
                     </p>

@@ -22,7 +22,9 @@ export async function GET(request: Request) {
     let query = supabase
       .from('emergencia')
       .select(
-        `id, version, tipo_id, direccion, descripcion, prioridad, estado, fecha_hora, fecha_cierre,
+        `id, version, tipo_id, direccion, descripcion, prioridad, estado,
+         estado_operativo, estado_operativo_nota, estado_operativo_actualizado_en,
+         fecha_hora, fecha_cierre,
          registrado_por, numero_acta, escuadra, solicitante, telefono, descripcion_final, resultado,
          latitud, longitud, acta_formato,
          tipo:tipo_id(nombre),
@@ -58,6 +60,9 @@ export async function GET(request: Request) {
         descripcion: r.descripcion,
         prioridad: r.prioridad,
         estado: r.estado,
+        estado_operativo: r.estado_operativo ?? null,
+        estado_operativo_nota: r.estado_operativo_nota ?? null,
+        estado_operativo_actualizado_en: r.estado_operativo_actualizado_en ?? null,
         fecha_hora: r.fecha_hora,
         fecha_cierre: r.fecha_cierre,
         registrado_por: r.registrado_por,
