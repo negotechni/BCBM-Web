@@ -11,11 +11,15 @@ import {
   Download,
   Droplets,
   ExternalLink,
+  Eye,
   Flame,
+  Globe,
   History,
   Layers,
   Loader2,
   MapPin,
+  Mountain,
+  Moon,
   Navigation,
   Pause,
   Play,
@@ -26,6 +30,7 @@ import {
   Search,
   Trash2,
   Truck,
+  UserRound,
   X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
@@ -33,6 +38,8 @@ import {
   construirReferenciaNicaragua,
   textoFichaWhatsapp,
   urlGoogleMaps,
+  urlMapillary,
+  urlStreetView,
   urlWaze,
   urlWhatsappCompartir,
 } from '@/lib/domain/cabina-helpers';
@@ -59,7 +66,11 @@ import { useCabinaRealtime } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
-import type { DistritoProps, MapaEmergenciaItem } from './MapaLeafletCanvas';
+import type {
+  DistritoProps,
+  EstiloMapa,
+  MapaEmergenciaItem,
+} from './MapaLeafletCanvas';
 
 const DISTRITOS_LISTA = (
   managuaDistritosRaw as unknown as { features: { properties: DistritoProps }[] }
@@ -89,7 +100,10 @@ export function MapaOperativoView() {
   const [mostrarHidrantes, setMostrarHidrantes] = useState(true);
   const [mostrarEstacion, setMostrarEstacion] = useState(true);
   const [mostrarUnidadesGps, setMostrarUnidadesGps] = useState(true);
+  const [estiloMapa, setEstiloMapa] = useState<EstiloMapa>('calles');
   const [modoMarcarHidrante, setModoMarcarHidrante] = useState(false);
+  const [modoStreetView, setModoStreetView] = useState(false);
+  const [streetViewCoord, setStreetViewCoord] = useState<{ lat: number; lon: number } | null>(null);
   const [focusCoord, setFocusCoord] = useState<{
     lat: number;
     lon: number;
@@ -107,12 +121,25 @@ export function MapaOperativoView() {
   const [histRango, setHistRango] = useState<'dia' | '1h' | '4h' | '12h'>('dia');
   const [histLoading, setHistLoading] = useState(false);
   const [rutaActiva, setRutaActiva] = useState<{
+    routeKey: number;
     codigoUnidad: string;
     puntos: UnidadUbicacionPunto[];
     resumen: ResumenRutaGps;
   } | null>(null);
   const [playbackIdx, setPlaybackIdx] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+
+  const rutaHistorialMemo = useMemo(
+    () =>
+      rutaActiva
+        ? {
+            routeKey: rutaActiva.routeKey,
+            codigoUnidad: rutaActiva.codigoUnidad,
+            puntos: rutaActiva.puntos,
+          }
+        : null,
+    [rutaActiva],
+  );
 
   // Modal hidrante
   const [modalHidrante, setModalHidrante] = useState(false);
@@ -227,6 +254,7 @@ export function MapaOperativoView() {
         setOkMsg(`La unidad ${codigo} no tiene puntos GPS registrados en el período seleccionado.`);
       } else {
         setRutaActiva({
+          routeKey: Date.now(),
           codigoUnidad: codigo,
           puntos: res.puntos,
           resumen: res.resumen,
@@ -407,11 +435,33 @@ export function MapaOperativoView() {
           </button>
           <button
             type="button"
-            onClick={() => setModoMarcarHidrante((v) => !v)}
+            onClick={() => {
+              setModoStreetView(false);
+              setModoMarcarHidrante((v) => !v);
+            }}
             className={`bcbm-btn ${modoMarcarHidrante ? 'bcbm-btn-primary' : 'bcbm-btn-secondary'}`}
           >
             <Droplets className="h-4 w-4" />
             <span>{modoMarcarHidrante ? 'Haz clic en el mapa…' : 'Marcar hidrante'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setModoMarcarHidrante(false);
+              setModoStreetView((v) => {
+                if (v) setStreetViewCoord(null);
+                return !v;
+              });
+            }}
+            className={`bcbm-btn ${
+              modoStreetView
+                ? 'border-[#d99b00] bg-[#f5b700] text-[#20282f] hover:bg-[#e5aa00]'
+                : 'bcbm-btn-secondary border-[#efd38a] bg-[#fffaf0] text-[#8a5d16] hover:bg-[#fef2d2]'
+            }`}
+            title="Arrastra la personita amarilla o haz clic en cualquier calle para abrir Google Street View 360°"
+          >
+            <UserRound className="h-4 w-4" />
+            <span>{modoStreetView ? 'Salir Vista de calle' : 'Vista de calle (360°)'}</span>
           </button>
           <button
             type="button"
@@ -440,6 +490,41 @@ export function MapaOperativoView() {
         <div className="rounded-lg border border-[#e9c878] bg-[#fff9e8] px-4 py-2.5 text-xs font-semibold text-[#7a5410]">
           Modo selección activo: haz clic sobre cualquier punto del mapa para registrar un hidrante en esas
           coordenadas exactas.
+        </div>
+      )}
+
+      {modoStreetView && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#efd38a] bg-[#fff9e6] px-4 py-2.5 text-xs text-[#6e4a0c]">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#f5b700] text-[#20282f] font-bold">
+              <UserRound className="h-3.5 w-3.5" />
+            </span>
+            <span>
+              <strong>Vista de calle (Pegman) activa:</strong> arrastra la personita amarilla a
+              cualquier calle o haz clic sobre una esquina para ver la calle en 360°.
+            </span>
+          </div>
+          {streetViewCoord && (
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={urlStreetView(streetViewCoord.lat, streetViewCoord.lon)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#f5b700] px-3 py-1.5 text-xs font-bold text-[#20282f] shadow-xs hover:bg-[#e3a800]"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Abrir Google Street View 360°</span>
+              </a>
+              <a
+                href={urlMapillary(streetViewCoord.lat, streetViewCoord.lon)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1f4d7a] hover:bg-[#edf4fc]"
+              >
+                <span>Mapillary 360°</span>
+              </a>
+            </div>
+          )}
         </div>
       )}
 
@@ -545,6 +630,40 @@ export function MapaOperativoView() {
             ))}
           </div>
         )}
+
+        {/* Selector de estilo de mapa (Calles / Satélite / Híbrido / Relieve / Nocturno) */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f3] pt-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#697580] mr-1">
+            <Globe className="h-3.5 w-3.5" />
+            Vista del mapa:
+          </span>
+          {(
+            [
+              { id: 'calles', label: 'Calles', icon: MapPin },
+              { id: 'satelite', label: 'Satélite', icon: Globe },
+              { id: 'hibrido', label: 'Híbrido (Satélite + Calles)', icon: Layers },
+              { id: 'relieve', label: 'Relieve', icon: Mountain },
+              { id: 'oscuro', label: 'Nocturno', icon: Moon },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = estiloMapa === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setEstiloMapa(id)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
+                  active
+                    ? 'border-[#651a21] bg-[#651a21] text-white'
+                    : 'border-[#d8dfe5] bg-white text-[#34414c] hover:bg-[#edf1f4]'
+                }`}
+              >
+                <Icon className="h-3 w-3" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* Botones rápidos de enfoque por Distrito */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f3] pt-2">
@@ -761,21 +880,20 @@ export function MapaOperativoView() {
             emergencias={emergencias}
             hidrantes={hidrantes}
             ubicacionesUnidades={ubicacionesUnidades}
-            rutaHistorial={
-              rutaActiva
-                ? { codigoUnidad: rutaActiva.codigoUnidad, puntos: rutaActiva.puntos }
-                : null
-            }
+            rutaHistorial={rutaHistorialMemo}
             rutaPlaybackIdx={playbackIdx}
+            estiloMapa={estiloMapa}
             mostrarDistritos={mostrarDistritos}
             mostrarHospitales={mostrarHospitales}
             mostrarHidrantes={mostrarHidrantes}
             mostrarEstacion={mostrarEstacion}
             mostrarUnidadesGps={mostrarUnidadesGps}
             modoMarcarHidrante={modoMarcarHidrante}
+            modoStreetView={modoStreetView}
             focusCoord={focusCoord}
             onMapClick={(lat, lon) => abrirModalHidrante(null, { lat, lon })}
             onEditarHidrante={(h) => abrirModalHidrante(h)}
+            onStreetViewSelect={(lat, lon) => setStreetViewCoord({ lat, lon })}
           />
         </div>
 

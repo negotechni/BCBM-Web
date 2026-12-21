@@ -11,7 +11,13 @@ import {
   ESTADO_UNIDAD_LABELS,
   PRIORIDAD_LABELS,
 } from '@/lib/domain/constants';
-import { segundosDesdeManagua, urlGoogleMaps, urlWaze } from '@/lib/domain/cabina-helpers';
+import {
+  segundosDesdeManagua,
+  urlGoogleMaps,
+  urlMapillary,
+  urlStreetView,
+  urlWaze,
+} from '@/lib/domain/cabina-helpers';
 import { formatearFechaHora } from '@/lib/domain/datetime';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import managuaDistritosRaw from '@/lib/domain/managua-distritos.json';
@@ -72,6 +78,8 @@ function colorPrioridad(p: PrioridadEmergencia | null, cerrada: boolean): string
   return '#1f6b40';
 }
 
+export type EstiloMapa = 'calles' | 'satelite' | 'hibrido' | 'relieve' | 'oscuro';
+
 function colorHidrante(estado: HidranteRow['estado']): string {
   if (estado === 'OPERATIVO') return '#15803d';
   if (estado === 'BAJA_PRESION') return '#ca8a04';
@@ -92,40 +100,51 @@ export default function MapaLeafletCanvas({
   ubicacionesUnidades,
   rutaHistorial,
   rutaPlaybackIdx,
+  estiloMapa = 'calles',
   mostrarDistritos,
   mostrarHospitales,
   mostrarHidrantes,
   mostrarEstacion,
   mostrarUnidadesGps,
   modoMarcarHidrante,
+  modoStreetView = false,
   focusCoord,
   onMapClick,
   onEditarHidrante,
+  onStreetViewSelect,
 }: {
   emergencias: MapaEmergenciaItem[];
   hidrantes: HidranteRow[];
   ubicacionesUnidades: UnidadUbicacionLive[];
-  rutaHistorial?: { codigoUnidad: string; puntos: UnidadUbicacionPunto[] } | null;
+  rutaHistorial?: { routeKey: number; codigoUnidad: string; puntos: UnidadUbicacionPunto[] } | null;
   rutaPlaybackIdx?: number | null;
+  estiloMapa?: EstiloMapa;
   mostrarDistritos: boolean;
   mostrarHospitales: boolean;
   mostrarHidrantes: boolean;
   mostrarEstacion: boolean;
   mostrarUnidadesGps: boolean;
   modoMarcarHidrante: boolean;
+  modoStreetView?: boolean;
   focusCoord: { lat: number; lon: number; zoom?: number; key: number } | null;
   onMapClick: (lat: number, lon: number) => void;
   onEditarHidrante: (h: HidranteRow) => void;
+  onStreetViewSelect?: (lat: number, lon: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const baseTileGroupRef = useRef<L.LayerGroup | null>(null);
   const distritosGroupRef = useRef<L.LayerGroup | null>(null);
   const routeGroupRef = useRef<L.LayerGroup | null>(null);
   const playbackGroupRef = useRef<L.LayerGroup | null>(null);
+  const pegmanGroupRef = useRef<L.LayerGroup | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+  const lastFittedRouteKeyRef = useRef<number | null>(null);
   const onMapClickRef = useRef(onMapClick);
   const onEditarRef = useRef(onEditarHidrante);
+  const onStreetViewRef = useRef(onStreetViewSelect);
   const modoRef = useRef(modoMarcarHidrante);
+  const modoSvRef = useRef(modoStreetView);
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
@@ -136,12 +155,17 @@ export default function MapaLeafletCanvas({
   }, [onEditarHidrante]);
 
   useEffect(() => {
+    onStreetViewRef.current = onStreetViewSelect;
+  }, [onStreetViewSelect]);
+
+  useEffect(() => {
     modoRef.current = modoMarcarHidrante;
+    modoSvRef.current = modoStreetView;
     const container = containerRef.current;
     if (container) {
-      container.style.cursor = modoMarcarHidrante ? 'crosshair' : '';
+      container.style.cursor = modoMarcarHidrante || modoStreetView ? 'crosshair' : '';
     }
-  }, [modoMarcarHidrante]);
+  }, [modoMarcarHidrante, modoStreetView]);
 
   // Inicializar mapa centrado en Managua urbana (Distritos I-VII + BCBM + hospitales)
   useEffect(() => {
@@ -157,29 +181,29 @@ export default function MapaLeafletCanvas({
     const distPane = map.createPane('distritosPane');
     distPane.style.zIndex = '350';
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
+    const baseTileGroup = L.layerGroup().addTo(map);
     const distGroup = L.layerGroup().addTo(map);
     const routeGroup = L.layerGroup().addTo(map);
     const playbackGroup = L.layerGroup().addTo(map);
+    const pegmanGroup = L.layerGroup().addTo(map);
     const markerGroup = L.layerGroup().addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lon = Number(e.latlng.lng.toFixed(6));
       if (modoRef.current) {
-        onMapClickRef.current(
-          Number(e.latlng.lat.toFixed(6)),
-          Number(e.latlng.lng.toFixed(6)),
-        );
+        onMapClickRef.current(lat, lon);
+      } else if (modoSvRef.current) {
+        onStreetViewRef.current?.(lat, lon);
       }
     });
 
     mapRef.current = map;
+    baseTileGroupRef.current = baseTileGroup;
     distritosGroupRef.current = distGroup;
     routeGroupRef.current = routeGroup;
     playbackGroupRef.current = playbackGroup;
+    pegmanGroupRef.current = pegmanGroup;
     markersGroupRef.current = markerGroup;
 
     // Recalcular tamaño de Leaflet ante cambios de orientación o colapso de barra lateral
@@ -198,12 +222,130 @@ export default function MapaLeafletCanvas({
       resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
+      baseTileGroupRef.current = null;
       distritosGroupRef.current = null;
       routeGroupRef.current = null;
       playbackGroupRef.current = null;
+      pegmanGroupRef.current = null;
       markersGroupRef.current = null;
+      lastFittedRouteKeyRef.current = null;
     };
   }, []);
+
+  // Cambiar capa base del mapa (Calles / Satélite / Híbrido / Relieve / Nocturno) sin resetear zoom ni posición
+  useEffect(() => {
+    const group = baseTileGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (estiloMapa === 'satelite') {
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics',
+          maxZoom: 19,
+        },
+      ).addTo(group);
+    } else if (estiloMapa === 'hibrido') {
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Imágenes &copy; Esri',
+          maxZoom: 19,
+        },
+      ).addTo(group);
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          opacity: 0.9,
+        },
+      ).addTo(group);
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+        },
+      ).addTo(group);
+    } else if (estiloMapa === 'relieve') {
+      L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap',
+        maxZoom: 17,
+      }).addTo(group);
+    } else if (estiloMapa === 'oscuro') {
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        maxZoom: 20,
+      }).addTo(group);
+    } else {
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(group);
+    }
+  }, [estiloMapa]);
+
+  // Herramienta Pegman ("la personita" amarilla arrastrable) para abrir Street View 360° en cualquier calle
+  useEffect(() => {
+    const group = pegmanGroupRef.current;
+    const map = mapRef.current;
+    if (!group || !map) return;
+    group.clearLayers();
+    if (!modoStreetView) return;
+
+    const buildPopupHtml = (lat: number, lon: number) => `
+      <div style="font-family:Segoe UI,sans-serif;min-width:215px;">
+        <div style="font-weight:800;font-size:13px;color:#9a630a;">Vista de calle 360° (Pegman)</div>
+        <div style="font-size:11px;color:#546470;margin-top:2px;">Arrastra la personita amarilla a cualquier calle o haz clic en el mapa.</div>
+        <div style="font-family:monospace;font-size:10px;color:#697580;margin-top:4px;">${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
+          <a href="${urlStreetView(lat, lon)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:6px;background:#e3b447;color:#20282f;font-size:11px;font-weight:800;text-decoration:none;">Abrir Google Street View 360° ↗</a>
+          <a href="${urlMapillary(lat, lon)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:600;text-decoration:underline;text-align:center;">Alternativa libre: Mapillary 360°</a>
+        </div>
+      </div>
+    `;
+
+    const c = map.getCenter();
+    const startLat = Number(c.lat.toFixed(6));
+    const startLon = Number(c.lng.toFixed(6));
+    const pegIcon = L.divIcon({
+      className: 'bcbm-leaflet-icon',
+      html: `<div title="Arrastra a cualquier calle para ver Street View 360°" style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:#f5b700;border:3px solid #ffffff;color:#20282f;box-shadow:0 0 0 5px rgba(245,183,0,0.35), 0 4px 12px rgba(0,0,0,0.4);cursor:grab;"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5"/><path d="M9.5 8.5h5a1.5 1.5 0 0 1 1.5 1.5v5h-2v6h-4v-6H8v-5a1.5 1.5 0 0 1 1.5-1.5z"/></svg></div>`,
+      iconSize: [36, 36],
+      iconAnchor: [18, 18],
+    });
+
+    const marker = L.marker([startLat, startLon], {
+      icon: pegIcon,
+      draggable: true,
+      zIndexOffset: 1000,
+    })
+      .bindPopup(buildPopupHtml(startLat, startLon))
+      .addTo(group);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      const lat = Number(pos.lat.toFixed(6));
+      const lon = Number(pos.lng.toFixed(6));
+      marker.setPopupContent(buildPopupHtml(lat, lon)).openPopup();
+      onStreetViewRef.current?.(lat, lon);
+    });
+
+    const onClickMove = (e: L.LeafletMouseEvent) => {
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lon = Number(e.latlng.lng.toFixed(6));
+      marker.setLatLng([lat, lon]);
+      marker.setPopupContent(buildPopupHtml(lat, lon)).openPopup();
+    };
+    map.on('click', onClickMove);
+
+    marker.openPopup();
+    onStreetViewRef.current?.(startLat, startLon);
+
+    return () => {
+      map.off('click', onClickMove);
+    };
+  }, [modoStreetView]);
 
   // Enfocar coordenada o distrito seleccionado desde el panel lateral
   useEffect(() => {
@@ -278,7 +420,10 @@ export default function MapaLeafletCanvas({
     if (!group || !map) return;
     group.clearLayers();
 
-    if (!rutaHistorial || rutaHistorial.puntos.length === 0) return;
+    if (!rutaHistorial || rutaHistorial.puntos.length === 0) {
+      lastFittedRouteKeyRef.current = null;
+      return;
+    }
 
     const { codigoUnidad, puntos } = rutaHistorial;
     const latlngs: [number, number][] = puntos.map((p) => [p.latitud, p.longitud]);
@@ -367,11 +512,14 @@ export default function MapaLeafletCanvas({
         .addTo(group);
     }
 
-    // Encuadrar automáticamente todo el recorrido en pantalla
-    if (latlngs.length === 1) {
-      map.flyTo(latlngs[0], 16, { duration: 0.6 });
-    } else {
-      map.fitBounds(L.latLngBounds(latlngs), { padding: [38, 38], maxZoom: 16 });
+    // Encuadrar SOLO UNA VEZ cuando el usuario carga una nueva ruta (no bloquear zoom/pan después)
+    if (lastFittedRouteKeyRef.current !== rutaHistorial.routeKey) {
+      lastFittedRouteKeyRef.current = rutaHistorial.routeKey;
+      if (latlngs.length === 1) {
+        map.flyTo(latlngs[0], 16, { duration: 0.6 });
+      } else {
+        map.fitBounds(L.latLngBounds(latlngs), { padding: [38, 38], maxZoom: 16 });
+      }
     }
   }, [rutaHistorial]);
 
@@ -424,9 +572,10 @@ export default function MapaLeafletCanvas({
             <div style="font-weight:800;color:#651a21;font-size:13px;">${esc(BCBM_ESTACION_CENTRAL.nombre)}</div>
             <div style="font-size:11px;color:#34414c;margin-top:2px;">${esc(BCBM_ESTACION_CENTRAL.direccion)}</div>
             <div style="font-size:11px;color:#697580;margin-top:2px;">${esc(BCBM_ESTACION_CENTRAL.distrito)} · ${BCBM_ESTACION_CENTRAL.latitud.toFixed(5)}, ${BCBM_ESTACION_CENTRAL.longitud.toFixed(5)}</div>
-            <div style="margin-top:8px;display:flex;gap:10px;">
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
               <a href="${urlGoogleMaps(BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
               <a href="${urlWaze(BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+              <a href="${urlStreetView(BCBM_ESTACION_CENTRAL.latitud, BCBM_ESTACION_CENTRAL.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9a630a;font-weight:700;text-decoration:underline;">Street View 360°</a>
             </div>
           </div>`,
         )
@@ -450,9 +599,10 @@ export default function MapaLeafletCanvas({
               <div style="font-weight:700;font-size:13px;color:#20282f;margin-top:4px;">${esc(h.nombre)}</div>
               ${h.nota ? `<div style="font-size:11px;color:#546470;margin-top:2px;">${esc(h.nota)}</div>` : ''}
               ${h.distrito ? `<div style="font-size:11px;color:#697580;margin-top:2px;">${esc(h.distrito)}</div>` : ''}
-              <div style="margin-top:8px;display:flex;gap:10px;">
+              <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
                 <a href="${urlGoogleMaps(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
                 <a href="${urlWaze(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+                <a href="${urlStreetView(h.latitud, h.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9a630a;font-weight:700;text-decoration:underline;">Street View 360°</a>
               </div>
             </div>`,
           )
@@ -522,8 +672,9 @@ export default function MapaLeafletCanvas({
             <div style="font-size:11px;color:#42505b;margin-top:4px;">${esc(em.direccion || 'Sin dirección')}</div>
             <div style="font-size:11px;color:#697580;margin-top:3px;"><strong>Unidades:</strong> ${esc(unidadesTxt)}</div>
             <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
-              <a href="${urlGoogleMaps(em.latitud, em.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Abrir Google Maps</a>
-              <a href="${urlWaze(em.latitud, em.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Abrir Waze</a>
+              <a href="${urlGoogleMaps(em.latitud, em.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
+              <a href="${urlWaze(em.latitud, em.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+              <a href="${urlStreetView(em.latitud, em.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9a630a;font-weight:700;text-decoration:underline;">Street View 360°</a>
             </div>
           </div>`,
         )
@@ -574,9 +725,10 @@ export default function MapaLeafletCanvas({
               <div style="font-size:11px;color:#697580;margin-top:3px;">
                 <strong>GPS (${u.fuente === 'TRACCAR' ? 'Traccar 24/7' : 'PWA'}):</strong> ${esc(u.reportado_por_username)} · ${esc(haceTxt)} (${esc(formatearFechaHora(u.actualizado_en, '—', false))})
               </div>
-              <div style="margin-top:8px;display:flex;gap:10px;">
+              <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
                 <a href="${urlGoogleMaps(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>
                 <a href="${urlWaze(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Waze</a>
+                <a href="${urlStreetView(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9a630a;font-weight:700;text-decoration:underline;">Street View 360°</a>
               </div>
             </div>`,
           )
