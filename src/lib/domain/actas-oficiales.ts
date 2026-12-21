@@ -58,6 +58,62 @@ export interface InstitucionApoyoActa {
   fuerzas: string;
 }
 
+export type TipoMarcaLesion =
+  | 'HERIDA'
+  | 'FRACTURA'
+  | 'QUEMADURA'
+  | 'TRAUMA'
+  | 'DOLOR'
+  | 'AMPUTACION';
+
+export interface MarcaLesionAnatomica {
+  id: string;
+  vista: 'FRENTE' | 'ESPALDA' | 'PERFIL';
+  x: number;
+  y: number;
+  tipo: TipoMarcaLesion;
+  zona: string;
+  nota?: string;
+}
+
+export type ExtremidadAmputada =
+  | 'BRAZO_DER'
+  | 'BRAZO_IZQ'
+  | 'MANO_DER'
+  | 'MANO_IZQ'
+  | 'PIERNA_DER'
+  | 'PIERNA_IZQ'
+  | 'PIE_DER'
+  | 'PIE_IZQ';
+
+export const EXTREMIDAD_AMPUTADA_LABELS: Record<ExtremidadAmputada, string> = {
+  BRAZO_DER: 'Brazo derecho',
+  BRAZO_IZQ: 'Brazo izquierdo',
+  MANO_DER: 'Mano derecha',
+  MANO_IZQ: 'Mano izquierda',
+  PIERNA_DER: 'Pierna derecha',
+  PIERNA_IZQ: 'Pierna izquierda',
+  PIE_DER: 'Pie derecho',
+  PIE_IZQ: 'Pie izquierdo',
+};
+
+export const TIPO_MARCA_LESION_META: Record<
+  TipoMarcaLesion,
+  { codigo: string; label: string; color: string; bg: string }
+> = {
+  HERIDA: { codigo: 'H', label: 'Herida / Sangrado', color: '#dc2626', bg: '#fee2e2' },
+  FRACTURA: { codigo: 'F', label: 'Fractura / Deform.', color: '#ea580c', bg: '#ffedd5' },
+  QUEMADURA: { codigo: 'Q', label: 'Quemadura', color: '#ca8a04', bg: '#fef9c3' },
+  TRAUMA: { codigo: 'T', label: 'Contusión / Trauma', color: '#2563eb', bg: '#dbeafe' },
+  DOLOR: { codigo: 'D', label: 'Dolor / Inflamación', color: '#7c3aed', bg: '#f3e8ff' },
+  AMPUTACION: { codigo: 'X', label: 'Amputación / Pérdida', color: '#111827', bg: '#e5e7eb' },
+};
+
+export interface TrazoLesion {
+  color: string;
+  puntos: [number, number][];
+}
+
 export interface ActaAmbulanciaDatos {
   correlativo: string;
   categoria_transito: boolean;
@@ -86,6 +142,10 @@ export interface ActaAmbulanciaDatos {
   vehiculos: VehiculoActa[];
   tipo_lesion: string;
   zonas_lesion: string[];
+  marcas_lesion?: MarcaLesionAnatomica[];
+  extremidades_perdidas?: ExtremidadAmputada[];
+  trazos_lesion?: TrazoLesion[];
+  diagrama_lesiones_png?: string | null;
   estado_px: {
     consciente: boolean;
     inconsciente: boolean;
@@ -491,6 +551,12 @@ export function crearDatosAmbulancia(
     vehiculos,
     tipo_lesion: src.tipo_lesion ?? '',
     zonas_lesion: Array.isArray(src.zonas_lesion) ? src.zonas_lesion : [],
+    marcas_lesion: Array.isArray(src.marcas_lesion) ? src.marcas_lesion : [],
+    extremidades_perdidas: Array.isArray(src.extremidades_perdidas)
+      ? src.extremidades_perdidas
+      : [],
+    trazos_lesion: Array.isArray(src.trazos_lesion) ? src.trazos_lesion : [],
+    diagrama_lesiones_png: src.diagrama_lesiones_png ?? null,
     estado_px: {
       consciente: src.estado_px?.consciente ?? false,
       inconsciente: src.estado_px?.inconsciente ?? false,

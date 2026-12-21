@@ -2,11 +2,11 @@
 
 import {
   calcularGlasgow,
-  ZONAS_ANATOMICAS_PX,
   type ActaAmbulanciaDatos,
 } from '@/lib/domain/actas-oficiales';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
 import { FirmaTactilPad } from '@/components/ui/FirmaTactilPad';
+import { SiluetaLesionesPad } from '@/components/ui/SiluetaLesionesPad';
 
 export function ActaAmbulanciaForm({
   formato,
@@ -22,14 +22,6 @@ export function ActaAmbulanciaForm({
 
   function setField<K extends keyof ActaAmbulanciaDatos>(key: K, value: ActaAmbulanciaDatos[K]) {
     onChange({ ...datos, [key]: value });
-  }
-
-  function toggleZona(z: string) {
-    const existe = datos.zonas_lesion.includes(z);
-    setField(
-      'zonas_lesion',
-      existe ? datos.zonas_lesion.filter((item) => item !== z) : [...datos.zonas_lesion, z],
-    );
   }
 
   return (
@@ -392,41 +384,51 @@ export function ActaAmbulanciaForm({
         </div>
       </details>
 
-      {/* 4. Tipo de Lesión, Zonas Anatómicas y Estado */}
+      {/* 4. Tipo de Lesión, Silueta Anatómica (Frente/Espalda/Perfil) y Estado */}
       <div className="rounded-lg border border-[#e0e5e9] p-3.5 space-y-3">
         <div className="text-xs font-bold uppercase tracking-wider text-[#651a21]">
-          4. Tipo de Lesión y Estado del Paciente
+          4. Tipo de Lesión, Silueta Anatómica y Estado del Paciente
         </div>
-        <div>
-          <label className="bcbm-label">Descripción de lesiones</label>
-          <textarea
-            rows={2}
-            className="bcbm-input text-xs"
-            placeholder="Trauma craneoencefálico, herida abierta, fractura expuesta…"
-            value={datos.tipo_lesion}
-            onChange={(e) => setField('tipo_lesion', e.target.value)}
-          />
-        </div>
-        <div>
-          <span className="bcbm-label">Zonas anatómicas afectadas (mapa corporal)</span>
-          <div className="flex flex-wrap gap-1.5">
-            {ZONAS_ANATOMICAS_PX.map((z) => {
-              const active = datos.zonas_lesion.includes(z);
-              return (
-                <button
-                  key={z}
-                  type="button"
-                  onClick={() => toggleZona(z)}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    active
-                      ? 'border-[#b8242c] bg-[#fce8e9] text-[#9d1b23]'
-                      : 'border-[#d8dfe5] bg-white text-[#42505b] hover:bg-[#f3f5f7]'
-                  }`}
-                >
-                  {z}
-                </button>
-              );
-            })}
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 items-start">
+          <div className="lg:col-span-5 space-y-2">
+            <label className="bcbm-label">TIPO DE LESIÓN (descripción clínica)</label>
+            <textarea
+              rows={8}
+              className="bcbm-input text-xs leading-relaxed"
+              placeholder="Ej. Trauma craneoencefálico moderado, herida abierta en antebrazo derecho, fractura expuesta en pierna izquierda, amputación traumática…"
+              value={datos.tipo_lesion}
+              onChange={(e) => setField('tipo_lesion', e.target.value)}
+            />
+            {datos.zonas_lesion.length > 0 && (
+              <div className="rounded-lg border border-[#e2e8ee] bg-[#f8fafc] p-2.5 text-[11px] text-[#34414c]">
+                <div className="font-bold text-[#651a21] mb-1">
+                  Hallazgos marcados en silueta ({datos.zonas_lesion.length}):
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {datos.zonas_lesion.map((z, i) => (
+                    <li key={i}>{z}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-7">
+            <SiluetaLesionesPad
+              marcas={datos.marcas_lesion ?? []}
+              extremidadesPerdidas={datos.extremidades_perdidas ?? []}
+              trazos={datos.trazos_lesion ?? []}
+              onChange={(next) =>
+                onChange({
+                  ...datos,
+                  marcas_lesion: next.marcas_lesion,
+                  extremidades_perdidas: next.extremidades_perdidas,
+                  trazos_lesion: next.trazos_lesion,
+                  zonas_lesion: next.zonas_lesion,
+                  diagrama_lesiones_png: next.diagrama_lesiones_png,
+                })
+              }
+            />
           </div>
         </div>
         <div className="flex flex-wrap gap-3 border-t border-[#edf0f3] pt-2.5 text-xs font-semibold text-[#34414c]">

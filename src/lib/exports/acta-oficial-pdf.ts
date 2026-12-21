@@ -7,7 +7,9 @@ import {
   crearDatosAmbulancia,
   crearDatosIncendios,
   crearDatosOtrasEmergencias,
+  EXTREMIDAD_AMPUTADA_LABELS,
   sugerirFormatoActa,
+  TIPO_MARCA_LESION_META,
   type ActaAmbulanciaDatos,
   type ActaIncendiosDatos,
   type ActaOtrasEmergenciasDatos,
@@ -332,21 +334,99 @@ function renderActaAmbulancia(
   });
   y = getLastY(doc, y) + 6;
 
-  // Tipo de lesión + Estado PX
-  y = seccionTitulo(doc, 'Tipo de lesión y estado del paciente', y, margin, contentW);
+  // Tipo de lesión + Silueta Anatómica (Frente / Espalda / Perfil) + Estado PX
+  y = ensureSpace(doc, y, 165, headerOpts);
+  y = seccionTitulo(doc, 'Tipo de lesión, silueta anatómica y estado del paciente', y, margin, contentW);
   const estadoLinea = esM20
     ? `${chk(datos.estado_px.encontrado_fallecido)} Encontrado Fallecido   ${chk(datos.estado_px.fallecido_atencion)} Fallecido durante la Atención   ${chk(datos.estado_px.fallecido_traslado)} Fallecido durante Traslado`
     : `${chk(datos.estado_px.consciente)} Consciente   ${chk(datos.estado_px.inconsciente)} Inconsciente   ${chk(datos.estado_px.encontrado_fallecido)} Encontrado Fallecido   ${chk(datos.estado_px.fallecido_atencion)} Fallecido Atención   ${chk(datos.estado_px.fallecido_traslado)} Fallecido Traslado`;
+
+  const amputacionesTxt = (datos.extremidades_perdidas ?? [])
+    .map((e) => EXTREMIDAD_AMPUTADA_LABELS[e])
+    .filter(Boolean)
+    .join(', ');
+  const marcasTxt = (datos.marcas_lesion ?? [])
+    .map((m) => `${TIPO_MARCA_LESION_META[m.tipo].codigo}: ${m.zona}`)
+    .join(' · ');
+
+  const boxH = 112;
+  const imgBoxW = 212;
+  const leftW = contentW - imgBoxW;
+
+  // Caja izquierda: TIPO DE LESIÓN + hallazgos / amputaciones
+  doc.setDrawColor(...BORDER);
+  doc.setLineWidth(0.45);
+  doc.rect(margin, y, leftW, boxH, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  doc.setTextColor(...CRIMSON);
+  doc.text('TIPO DE LESIÓN:', margin + 5, y + 10);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.4);
+  doc.setTextColor(...INK);
+  const descLines = doc.splitTextToSize(v(datos.tipo_lesion, 'Sin descripción.'), leftW - 10).slice(0, 6);
+  doc.text(descLines, margin + 5, y + 20);
+
+  let infoY = y + 20 + Math.max(2, descLines.length) * 9.5 + 3;
+  if (amputacionesTxt && infoY < y + boxH - 12) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(184, 36, 44);
+    const ampLines = doc.splitTextToSize(`PÉRDIDA / AMPUTACIÓN: ${amputacionesTxt}`, leftW - 10).slice(0, 2);
+    doc.text(ampLines, margin + 5, infoY);
+    infoY += ampLines.length * 8.5 + 2;
+  }
+  if ((marcasTxt || datos.zonas_lesion.length > 0) && infoY < y + boxH - 6) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...MUTED);
+    const zTxt = marcasTxt || datos.zonas_lesion.join(', ');
+    const zLines = doc.splitTextToSize(`Mapa corporal: ${zTxt}`, leftW - 10).slice(0, 3);
+    doc.text(zLines, margin + 5, infoY);
+  }
+
+  // Caja derecha: Silueta anatómica (PNG exacto con marcas/amputaciones o respaldo vectorial)
+  const imgX = margin + leftW;
+  doc.setDrawColor(...BORDER);
+  doc.rect(imgX, y, imgBoxW, boxH, 'S');
+  if (datos.diagrama_lesiones_png && datos.diagrama_lesiones_png.startsWith('data:image/png;base64,')) {
+    estamparFirmaPng(doc, datos.diagrama_lesiones_png, imgX + 3, y + 3, imgBoxW - 6, boxH - 6);
+  } else {
+    // Respaldo limpio con etiquetas Frente / Espalda / Perfil si el acta está sin marcas
+    const centros = [
+      { cx: imgX + 38, lbl: 'FRENTE' },
+      { cx: imgX + 106, lbl: 'ESPALDA' },
+      { cx: imgX + 174, lbl: 'PERFIL' },
+    ];
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.7);
+    for (const c of centros) {
+      // Cabeza
+      doc.circle(c.cx, y + 18, 5, 'S');
+      // Torso
+      doc.line(c.cx, y + 23, c.cx, y + 58);
+      // Hombros y brazos
+      doc.line(c.cx - 11, y + 29, c.cx + 11, y + 29);
+      doc.line(c.cx - 11, y + 29, c.cx - 14, y + 56);
+      doc.line(c.cx + 11, y + 29, c.cx + 14, y + 56);
+      // Piernas
+      doc.line(c.cx, y + 58, c.cx - 7, y + 92);
+      doc.line(c.cx, y + 58, c.cx + 7, y + 92);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.2);
+      doc.setTextColor(...MUTED);
+      doc.text(c.lbl, c.cx, y + 104, { align: 'center' });
+    }
+  }
+
+  y += boxH;
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
     theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 3.5, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
-    body: [
-      [`Descripción de lesiones: ${v(datos.tipo_lesion)}`],
-      [`Zonas anatómicas afectadas: ${datos.zonas_lesion.length > 0 ? datos.zonas_lesion.join(', ') : '—'}`],
-      [`Estado: ${estadoLinea}`],
-    ],
+    styles: { fontSize: 7.4, cellPadding: 3.3, textColor: INK, lineColor: BORDER, lineWidth: 0.4 },
+    body: [[`ESTADO: ${estadoLinea}`]],
   });
   y = getLastY(doc, y) + 6;
 
