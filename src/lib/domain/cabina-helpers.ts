@@ -86,16 +86,6 @@ export function urlWaze(lat: number, lon: number): string {
   return `https://waze.com/ul?ll=${encodeURIComponent(`${lat},${lon}`)}&navigate=yes`;
 }
 
-/** Genera URL directa de Google Street View 360° en la coordenada indicada */
-export function urlStreetView(lat: number, lon: number): string {
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
-}
-
-/** Genera URL alternativa abierta de vista de calle 360° en Mapillary */
-export function urlMapillary(lat: number, lon: number): string {
-  return `https://www.mapillary.com/app/?lat=${lat}&lng=${lon}&z=17`;
-}
-
 /** Construye una referencia nicaragüense estándar a partir de punto, cuadras y rumbo */
 export function construirReferenciaNicaragua(params: {
   puntoReferencia: string;
