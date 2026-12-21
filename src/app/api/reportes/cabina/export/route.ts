@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hoyManagua, primerDiaMesManagua } from '@/lib/domain/datetime';
+import { normalizarFilasCabina } from '@/lib/domain/report-calculations';
 import type { ReporteCabinaFila } from '@/lib/domain/types';
 import { validarRangoFechas } from '@/lib/domain/validations';
 import { generarCsvCabina } from '@/lib/exports/csv';
@@ -24,14 +25,16 @@ export async function GET(request: Request) {
     });
     if (error) throw error;
 
-    const filas: ReporteCabinaFila[] = (data ?? []).map((r: Record<string, unknown>) => ({
-      seccion: String(r.seccion ?? ''),
-      grupo: String(r.grupo ?? ''),
-      tipo: String(r.tipo ?? ''),
-      cantidad: Number(r.cantidad ?? 0),
-      total: Number(r.total ?? 0),
-      porcentaje: Number(r.porcentaje ?? 0),
-    }));
+    const filas: ReporteCabinaFila[] = normalizarFilasCabina(
+      (data ?? []).map((r: Record<string, unknown>) => ({
+        seccion: String(r.seccion ?? ''),
+        grupo: String(r.grupo ?? ''),
+        tipo: String(r.tipo ?? ''),
+        cantidad: Number(r.cantidad ?? 0),
+        total: Number(r.total ?? 0),
+        porcentaje: Number(r.porcentaje ?? 0),
+      })),
+    );
 
     const baseName = `BCBM-cabina-${desde}-a-${hasta}`;
 

@@ -25,13 +25,32 @@ import type {
 const FILL_DARK_RED: ExcelJS.Fill = {
   type: 'pattern',
   pattern: 'solid',
-  fgColor: { argb: 'FF741B24' },
+  fgColor: { argb: 'FF651A21' },
 };
 
 const FILL_CRIMSON: ExcelJS.Fill = {
   type: 'pattern',
   pattern: 'solid',
-  fgColor: { argb: 'FF9B1C2B' },
+  fgColor: { argb: 'FF751B24' },
+};
+
+const FILL_ZEBRA: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFF8FAFC' },
+};
+
+const FILL_TOTAL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFEEF2F6' },
+};
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FFDCE2E8' } },
+  bottom: { style: 'thin', color: { argb: 'FFDCE2E8' } },
+  left: { style: 'thin', color: { argb: 'FFE7ECEF' } },
+  right: { style: 'thin', color: { argb: 'FFE7ECEF' } },
 };
 
 function aplicarTituloHoja(
@@ -47,16 +66,16 @@ function aplicarTituloHoja(
   sheet.mergeCells(3, 1, 3, numCols);
 
   const row1 = sheet.getRow(1);
-  row1.height = 28;
+  row1.height = 30;
   row1.getCell(1).value = titulo;
-  row1.getCell(1).font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+  row1.getCell(1).font = { bold: true, size: 13.5, color: { argb: 'FFFFFFFF' } };
   row1.getCell(1).fill = colorFondo;
   row1.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
   sheet.getRow(2).getCell(1).value = subtitulo1;
-  sheet.getRow(2).getCell(1).font = { size: 10, color: { argb: 'FF20282F' } };
+  sheet.getRow(2).getCell(1).font = { bold: true, size: 10, color: { argb: 'FF20282F' } };
   sheet.getRow(3).getCell(1).value = subtitulo2;
-  sheet.getRow(3).getCell(1).font = { size: 9.5, color: { argb: 'FF546470' } };
+  sheet.getRow(3).getCell(1).font = { size: 9, color: { argb: 'FF546470' } };
 }
 
 function aplicarEncabezados(
@@ -66,7 +85,7 @@ function aplicarEncabezados(
   colorFondo: ExcelJS.Fill = FILL_CRIMSON,
 ) {
   const row = sheet.getRow(5);
-  row.height = 22;
+  row.height = 24;
   headers.forEach((h, idx) => {
     const cell = row.getCell(idx + 1);
     cell.value = h;
@@ -77,6 +96,29 @@ function aplicarEncabezados(
   widths.forEach((w, idx) => {
     sheet.getColumn(idx + 1).width = w;
   });
+}
+
+function estilizarFilaDatos(row: ExcelJS.Row, numCols: number, idx: number) {
+  for (let c = 1; c <= numCols; c++) {
+    const cell = row.getCell(c);
+    cell.border = THIN_BORDER;
+    if (idx % 2 === 1) {
+      cell.fill = FILL_ZEBRA;
+    }
+  }
+}
+
+function estilizarFilaTotal(row: ExcelJS.Row, numCols: number) {
+  row.height = 22;
+  for (let c = 1; c <= numCols; c++) {
+    const cell = row.getCell(c);
+    cell.font = { bold: true, size: 10, color: { argb: 'FF20282F' } };
+    cell.fill = FILL_TOTAL;
+    cell.border = {
+      top: { style: 'medium', color: { argb: 'FF751B24' } },
+      bottom: { style: 'medium', color: { argb: 'FF751B24' } },
+    };
+  }
 }
 
 function ultimoLetraCol(numCols: number): string {
@@ -119,6 +161,7 @@ export async function generarExcelCabina(
     row.getCell(1).value = label;
     row.getCell(2).value = val;
     row.getCell(2).numFmt = '#,##0';
+    estilizarFilaDatos(row, 2, idx);
   });
   shResumen.mergeCells(13, 1, 13, 2);
   shResumen.getRow(13).getCell(1).value =
@@ -136,27 +179,27 @@ export async function generarExcelCabina(
     {
       hoja: 'UNIDADES',
       seccion: 'Unidades',
-      nota: 'Salidas y participaciones por fecha de salida; porcentaje dentro de cada grupo.',
-      headers: ['Unidad', 'Tipo de actividad', 'Salidas del tipo', 'Total de la unidad', 'Porcentaje de salidas'],
+      nota: 'Salidas por fecha de salida; el porcentaje indica el desglose dentro de cada unidad.',
+      headers: ['Unidad', 'Actividad realizada', 'Salidas del tipo', 'Total de la unidad', '% dentro de la unidad'],
     },
     {
       hoja: 'EMERGENCIAS',
       seccion: 'Emergencias',
-      nota: 'Actas por fecha de apertura; porcentaje sobre actas del período.',
-      headers: ['Tipo de emergencia', 'Medida', 'Actas del tipo', 'Actas del período', 'Porcentaje de actas'],
+      nota: 'Actas por fecha de apertura; porcentaje sobre el total de actas del período.',
+      headers: ['Tipo de emergencia', 'Medida', 'Actas del tipo', 'Actas del período', '% del período'],
     },
     {
       hoja: 'PERSONAL',
       seccion: 'Personal',
-      nota: 'Salidas y participaciones por fecha de salida; porcentaje dentro de cada grupo.',
-      headers: ['Persona', 'Tipo de actividad', 'Participaciones', 'Total de la persona', 'Porcentaje de participaciones'],
+      nota: 'Participaciones por fecha de salida; el porcentaje indica el desglose dentro de cada persona.',
+      headers: ['Bombero / Bombera', 'Actividad realizada', 'Participaciones', 'Total de la persona', '% dentro de la persona'],
     },
   ];
 
   for (const def of defs) {
     const sh = wb.addWorksheet(def.hoja);
     aplicarTituloHoja(sh, `BCBM · REPORTE DE CABINA · ${def.hoja}`, periodo, def.nota, 5);
-    aplicarEncabezados(sh, def.headers, [32, 34, 21, 24, 27]);
+    aplicarEncabezados(sh, def.headers, [32, 36, 18, 20, 22]);
     const items = filas.filter((f) => f.seccion === def.seccion);
     if (items.length === 0) {
       sh.getRow(6).getCell(1).value = 'Sin registros en el período';
@@ -171,7 +214,19 @@ export async function generarExcelCabina(
         r.getCell(4).numFmt = '#,##0';
         r.getCell(5).value = f.porcentaje;
         r.getCell(5).numFmt = '0.0%';
+        estilizarFilaDatos(r, 5, idx);
       });
+      const sumaCant = items.reduce((s, f) => s + f.cantidad, 0);
+      const totRow = sh.getRow(6 + items.length);
+      totRow.getCell(1).value = 'TOTAL';
+      totRow.getCell(2).value = `${items.length} registros`;
+      totRow.getCell(3).value = sumaCant;
+      totRow.getCell(3).numFmt = '#,##0';
+      totRow.getCell(4).value = sumaCant;
+      totRow.getCell(4).numFmt = '#,##0';
+      totRow.getCell(5).value = def.seccion === 'Emergencias' && sumaCant > 0 ? 1 : '—';
+      if (def.seccion === 'Emergencias' && sumaCant > 0) totRow.getCell(5).numFmt = '0.0%';
+      estilizarFilaTotal(totRow, 5);
     }
     const lastRow = Math.max(6, 5 + items.length);
     sh.autoFilter = `A5:E${lastRow}`;
@@ -196,7 +251,7 @@ export async function generarExcelEmergencias(datos: ReporteEmergenciasDatos): P
   // Hoja 1: Resumen
   const shResumen = wb.addWorksheet('Resumen');
   aplicarTituloHoja(shResumen, 'BCBM · REPORTE DE EMERGENCIAS · RESUMEN', sub1, sub2, 2);
-  aplicarEncabezados(shResumen, ['Indicador', 'Resultado'], [42, 36]);
+  aplicarEncabezados(shResumen, ['Indicador', 'Resultado'], [44, 38]);
   const masFrec =
     datos.masFrecuentes.length === 0
       ? 'Sin actas'
@@ -213,7 +268,9 @@ export async function generarExcelEmergencias(datos: ReporteEmergenciasDatos): P
     r.getCell(1).value = k;
     r.getCell(2).value = v;
     if (typeof v === 'number') r.getCell(2).numFmt = '#,##0';
+    estilizarFilaDatos(r, 2, idx);
   });
+  shResumen.views = [{ state: 'frozen', ySplit: 5 }];
 
   // Hojas 2..5: Conteos
   const bloques: { hoja: string; col0: string; rows: ReporteConteo[] }[] = [
@@ -232,7 +289,7 @@ export async function generarExcelEmergencias(datos: ReporteEmergenciasDatos): P
       sub2,
       5,
     );
-    aplicarEncabezados(sh, [b.col0, 'Actas', '% del período', 'Abiertas', 'Cerradas'], [34, 12, 16, 12, 12]);
+    aplicarEncabezados(sh, [b.col0, 'Actas', '% del período', 'Abiertas', 'Cerradas'], [36, 12, 16, 12, 12]);
     if (b.rows.length === 0) {
       sh.getRow(6).getCell(1).value = 'Sin registros.';
     } else {
@@ -247,7 +304,21 @@ export async function generarExcelEmergencias(datos: ReporteEmergenciasDatos): P
         r.getCell(4).numFmt = '#,##0';
         r.getCell(5).value = c.cerradas;
         r.getCell(5).numFmt = '#,##0';
+        estilizarFilaDatos(r, 5, idx);
       });
+      if (datos.total > 0) {
+        const tot = sh.getRow(6 + b.rows.length);
+        tot.getCell(1).value = 'TOTAL';
+        tot.getCell(2).value = datos.total;
+        tot.getCell(2).numFmt = '#,##0';
+        tot.getCell(3).value = 1;
+        tot.getCell(3).numFmt = '0.0%';
+        tot.getCell(4).value = datos.abiertas;
+        tot.getCell(4).numFmt = '#,##0';
+        tot.getCell(5).value = datos.cerradas;
+        tot.getCell(5).numFmt = '#,##0';
+        estilizarFilaTotal(tot, 5);
+      }
     }
     const lastRow = Math.max(6, 5 + b.rows.length);
     sh.autoFilter = `A5:E${lastRow}`;
@@ -282,6 +353,7 @@ export async function generarExcelEmergencias(datos: ReporteEmergenciasDatos): P
       } else {
         r.getCell(8).value = '';
       }
+      estilizarFilaDatos(r, 8, idx);
     });
   }
   const lastActas = Math.max(6, 5 + datos.actas.length);
@@ -304,16 +376,20 @@ export async function generarExcelEquipos(datos: ReporteEquiposDatos): Promise<U
   const configurarHoja = (
     nombre: string,
     headers: string[],
+    widths: number[],
     filas: (string | number | Date | null)[][],
     dateCols: number[] = [],
+    totales?: (string | number)[],
   ) => {
     const sh = wb.addWorksheet(nombre);
-    aplicarTituloHoja(sh, `BCBM · EQUIPOS Y MANTENIMIENTO · ${nombre.toLocaleUpperCase('es-NI')}`, sub1, sub2, headers.length);
-    aplicarEncabezados(
+    aplicarTituloHoja(
       sh,
-      headers,
-      headers.map(() => 28),
+      `BCBM · EQUIPOS Y MANTENIMIENTO · ${nombre.toLocaleUpperCase('es-NI')}`,
+      sub1,
+      sub2,
+      headers.length,
     );
+    aplicarEncabezados(sh, headers, widths);
     if (filas.length === 0) {
       sh.getRow(6).getCell(1).value = 'Sin registros.';
     } else {
@@ -330,38 +406,61 @@ export async function generarExcelEquipos(datos: ReporteEquiposDatos): Promise<U
             cell.alignment = { wrapText: true, vertical: 'top' };
           }
         });
+        estilizarFilaDatos(r, headers.length, idx);
       });
+      if (totales) {
+        const tr = sh.getRow(6 + filas.length);
+        totales.forEach((v, cIdx) => {
+          const cell = tr.getCell(cIdx + 1);
+          cell.value = v;
+          if (typeof v === 'number') cell.numFmt = '#,##0';
+        });
+        estilizarFilaTotal(tr, headers.length);
+      }
     }
     const lastRow = Math.max(6, 5 + filas.length);
     sh.autoFilter = `A5:${ultimoLetraCol(headers.length)}${lastRow}`;
     sh.views = [{ state: 'frozen', ySplit: 5 }];
   };
 
-  configurarHoja('Resumen', ['Indicador', 'Cantidad'], [
-    ['Piezas totales (incluye bajas)', datos.totalPiezas],
-    ['Piezas asignadas a unidades', datos.asignadoPiezas],
-    ['Operativas sin asignar', datos.disponiblePiezas],
-    ['Piezas en reparación', datos.reparacionPiezas],
-    ['Piezas de baja', datos.bajaPiezas],
-    ['Revisiones pendientes', datos.pendientes.length],
-    ['Revisiones vencidas', datos.vencidosCount],
-  ]);
+  configurarHoja(
+    'Resumen',
+    ['Indicador', 'Cantidad'],
+    [44, 18],
+    [
+      ['Piezas totales (incluye bajas)', datos.totalPiezas],
+      ['Piezas asignadas a unidades', datos.asignadoPiezas],
+      ['Operativas sin asignar', datos.disponiblePiezas],
+      ['Piezas en reparación', datos.reparacionPiezas],
+      ['Piezas de baja', datos.bajaPiezas],
+      ['Revisiones pendientes', datos.pendientes.length],
+      ['Revisiones vencidas', datos.vencidosCount],
+    ],
+  );
 
   configurarHoja(
     'Inventario',
     ['Equipo', 'Categoría', 'Estado', 'Total', 'Asignadas', 'Disponibles'],
+    [34, 24, 18, 12, 14, 14],
     datos.inventario.map((i) => [i.equipo, i.categoria, i.estado, i.total, i.asignado, i.disponible]),
+    [],
+    ['TOTAL INVENTARIO', '', '', datos.totalPiezas, datos.asignadoPiezas, datos.disponiblePiezas],
   );
 
+  const totalDotacion = datos.dotacion.reduce((s, d) => s + Number(d.cantidad), 0);
   configurarHoja(
     'Dotación',
     ['Equipo', 'Unidad', 'Piezas asignadas'],
+    [36, 18, 20],
     datos.dotacion.map((d) => [d.equipo, d.unidad, d.cantidad]),
+    [],
+    ['TOTAL DOTACIÓN', `${datos.dotacion.length} asignaciones`, totalDotacion],
   );
 
   configurarHoja(
     'Plan de mantenimiento',
     ['Equipo', 'Última revisión', 'Próxima revisión', 'Situación', 'Descripción', 'Registró'],
+    [30, 16, 18, 16, 44, 18],
     datos.pendientes.map((p) => [
       p.equipo,
       fechaParaExcel(p.fecha),
@@ -376,6 +475,7 @@ export async function generarExcelEquipos(datos: ReporteEquiposDatos): Promise<U
   configurarHoja(
     'Historial',
     ['Equipo', 'Fecha de revisión', 'Próxima revisión', 'Descripción', 'Registró'],
+    [30, 18, 18, 46, 18],
     datos.historial.map((h) => [
       h.equipo,
       fechaParaExcel(h.fecha),
@@ -412,14 +512,14 @@ export async function generarExcelPersonal(
   aplicarEncabezados(
     sh,
     [
-      'Bombero o bombera',
+      'Bombero / Bombera',
       'Compañía y escuadra',
       'Salidas a emergencias',
       'Salidas a otros servicios',
       'Participaciones totales',
       '% de participaciones',
     ],
-    [31, 28, 22, 24, 23, 22],
+    [32, 30, 22, 24, 22, 20],
   );
 
   if (filas.length === 0) {
@@ -437,7 +537,20 @@ export async function generarExcelPersonal(
       r.getCell(5).numFmt = '#,##0';
       r.getCell(6).value = f.porcentaje;
       r.getCell(6).numFmt = '0.0%';
+      estilizarFilaDatos(r, 6, idx);
     });
+    const tot = sh.getRow(6 + filas.length);
+    tot.getCell(1).value = `TOTAL (${res.personas} personas)`;
+    tot.getCell(2).value = '—';
+    tot.getCell(3).value = res.emergencias;
+    tot.getCell(3).numFmt = '#,##0';
+    tot.getCell(4).value = res.otrosServicios;
+    tot.getCell(4).numFmt = '#,##0';
+    tot.getCell(5).value = res.participaciones;
+    tot.getCell(5).numFmt = '#,##0';
+    tot.getCell(6).value = res.participaciones > 0 ? 1 : 0;
+    tot.getCell(6).numFmt = '0.0%';
+    estilizarFilaTotal(tot, 6);
   }
 
   const lastRow = Math.max(6, 5 + filas.length);

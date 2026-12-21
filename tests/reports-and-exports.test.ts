@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   construirReporteEmergencias,
   construirReporteEquipos,
+  normalizarFilasCabina,
   referenciaActa,
   resumenCabina,
   resumenPersonal,
@@ -256,5 +257,57 @@ describe('Reportes y exportaciones PDF / Excel / CSV', () => {
     await wb.xlsx.load(Buffer.from(xlsx) as unknown as ExcelJS.Buffer);
     expect(wb.worksheets.map((s) => s.name)).toEqual(['PERSONAL']);
     expect(wb.getWorksheet('PERSONAL')?.getRow(6).getCell(5).value).toBe(4);
+  });
+
+  it('normaliza acentos de otros servicios y limpia sufijos técnicos (#id) salvo homónimos', () => {
+    const normalizadas = normalizarFilasCabina([
+      {
+        seccion: 'Unidades',
+        grupo: 'M-46',
+        tipo: 'Servicio · Gestion Dpc',
+        cantidad: 2,
+        total: 3,
+        porcentaje: 2 / 3,
+      },
+      {
+        seccion: 'Unidades',
+        grupo: 'M-46',
+        tipo: 'Servicio · Capacitacion',
+        cantidad: 1,
+        total: 3,
+        porcentaje: 1 / 3,
+      },
+      {
+        seccion: 'Personal',
+        grupo: 'Teniente Ana López (#5)',
+        tipo: 'Servicio · Reunion Operativa',
+        cantidad: 1,
+        total: 1,
+        porcentaje: 1,
+      },
+      {
+        seccion: 'Personal',
+        grupo: 'Bombero Juan Pérez (#1)',
+        tipo: 'Emergencia · Incendio',
+        cantidad: 1,
+        total: 1,
+        porcentaje: 1,
+      },
+      {
+        seccion: 'Personal',
+        grupo: 'Bombero Juan Pérez (#2)',
+        tipo: 'Emergencia · Incendio',
+        cantidad: 2,
+        total: 2,
+        porcentaje: 1,
+      },
+    ]);
+
+    expect(normalizadas[0].tipo).toBe('Servicio · Gestión DPC');
+    expect(normalizadas[1].tipo).toBe('Servicio · Capacitación');
+    expect(normalizadas[2].grupo).toBe('Teniente Ana López');
+    expect(normalizadas[2].tipo).toBe('Servicio · Reunión operativa');
+    expect(normalizadas[3].grupo).toBe('Bombero Juan Pérez (#1)');
+    expect(normalizadas[4].grupo).toBe('Bombero Juan Pérez (#2)');
   });
 });

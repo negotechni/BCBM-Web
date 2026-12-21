@@ -1,7 +1,10 @@
 import {
   ESTADO_EMERGENCIA_LABELS,
+  nombreTipoServicio,
+  normalizarBusqueda,
   PRIORIDAD_LABELS,
   RESULTADO_LABELS,
+  TIPO_SERVICIO_LABELS,
 } from './constants';
 import { formatearPorcentaje } from './datetime';
 import type {
@@ -141,6 +144,51 @@ export function construirReporteEmergencias(params: {
     frecuencia,
     pendientesTexto,
   };
+}
+
+const SERVICIO_POR_NORMALIZADO = new Map<string, string>(
+  Object.entries(TIPO_SERVICIO_LABELS).map(([k, label]) => [
+    normalizarBusqueda(k.replaceAll('_', ' ')),
+    label,
+  ]),
+);
+
+/**
+ * Corrige tildes/siglas en etiquetas "Servicio · ..." generadas por initcap() en SQL
+ * y limpia el sufijo técnico "(#id)" en Personal salvo cuando existen dos personas homónimas.
+ */
+export function normalizarFilasCabina(filas: ReporteCabinaFila[]): ReporteCabinaFila[] {
+  const nombresPersonal = new Map<string, Set<string>>();
+  for (const f of filas) {
+    if (f.seccion !== 'Personal') continue;
+    const base = f.grupo.replace(/\s*\(#\d+\)\s*$/, '').trim();
+    const set = nombresPersonal.get(base) ?? new Set<string>();
+    set.add(f.grupo);
+    nombresPersonal.set(base, set);
+  }
+
+  return filas.map((f) => {
+    let tipo = f.tipo;
+    if (tipo.startsWith('Servicio · ')) {
+      const crudo = tipo.slice('Servicio · '.length).trim();
+      const clave = crudo.toUpperCase().replace(/\s+/g, '_');
+      const porClave = TIPO_SERVICIO_LABELS[clave];
+      const porNorm = SERVICIO_POR_NORMALIZADO.get(normalizarBusqueda(crudo));
+      const corregido = porClave ?? porNorm ?? nombreTipoServicio(crudo);
+      tipo = `Servicio · ${corregido}`;
+    }
+
+    let grupo = f.grupo;
+    if (f.seccion === 'Personal') {
+      const base = grupo.replace(/\s*\(#\d+\)\s*$/, '').trim();
+      const variantes = nombresPersonal.get(base);
+      if (variantes && variantes.size <= 1 && base.length > 0) {
+        grupo = base;
+      }
+    }
+
+    return { ...f, grupo, tipo };
+  });
 }
 
 /**
