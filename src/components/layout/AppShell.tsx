@@ -49,9 +49,10 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     title: 'PRINCIPAL',
-    roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'],
+    roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'],
     items: [
-      { href: '/', label: 'Inicio', sectionTitle: 'Inicio', icon: Home, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
+      { href: '/', label: 'Inicio', sectionTitle: 'Inicio', icon: Home, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
+      { href: '/mi-salida', label: 'Mi salida activa', sectionTitle: 'Mi salida activa (en escena)', icon: Radio, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
     ],
   },
   {
@@ -70,13 +71,13 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'RECURSOS',
-    roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'],
+    roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'],
     items: [
-      { href: '/unidades', label: 'Unidades y dotación', sectionTitle: 'Unidades y dotación', icon: Truck, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
-      { href: '/rastreo', label: 'GPS de unidad', sectionTitle: 'Rastreo GPS en vivo', icon: Navigation, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
-      { href: '/personal', label: 'Personal', sectionTitle: 'Personal', icon: Users, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
-      { href: '/equipos', label: 'Equipos', sectionTitle: 'Inventario de equipos', icon: Package, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
-      { href: '/mantenimiento', label: 'Mantenimiento', sectionTitle: 'Mantenimiento', icon: Wrench, roles: ['ADMIN', 'DESPACHADOR', 'BOMBERO'] },
+      { href: '/unidades', label: 'Unidades y dotación', sectionTitle: 'Unidades y dotación', icon: Truck, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
+      { href: '/rastreo', label: 'GPS de unidad', sectionTitle: 'Rastreo GPS en vivo', icon: Navigation, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
+      { href: '/personal', label: 'Personal', sectionTitle: 'Personal', icon: Users, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
+      { href: '/equipos', label: 'Equipos', sectionTitle: 'Inventario de equipos', icon: Package, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
+      { href: '/mantenimiento', label: 'Mantenimiento', sectionTitle: 'Mantenimiento', icon: Wrench, roles: ['ADMIN', 'DESPACHADOR', 'JEFE_UNIDAD', 'BOMBERO'] },
     ],
   },
   {
@@ -131,7 +132,7 @@ export function AppShell({
     items: g.items
       .filter((i) => i.roles.includes(sesion.rol))
       .map((i) =>
-        i.href === '/personal' && sesion.rol === 'BOMBERO'
+        i.href === '/personal' && (sesion.rol === 'BOMBERO' || sesion.rol === 'JEFE_UNIDAD')
           ? { ...i, label: 'Mi ficha', sectionTitle: 'Mi ficha' }
           : i,
       ),
@@ -288,7 +289,7 @@ export function AppShell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            {sesion.rol !== 'BOMBERO' && <CabinaRealtimeControls />}
+            {(sesion.rol === 'ADMIN' || sesion.rol === 'DESPACHADOR') && <CabinaRealtimeControls />}
             <PwaInstallButton />
             <div className="hidden xl:block text-xs text-[#697580] whitespace-nowrap">
               {fechaLarga} · America/Managua

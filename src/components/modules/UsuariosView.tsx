@@ -209,8 +209,9 @@ export function UsuariosView() {
             </button>
           </div>
           <p className="mt-2.5 text-xs text-[#697580]">
-            El rol <strong>Bombero</strong> requiere una ficha de personal asociada. No puedes
-            desactivar tu propia cuenta ni quitarte el rol Administrador.
+            Los roles <strong>Bombero</strong> y <strong>Jefe de unidad</strong> requieren una ficha
+            de personal asociada. No puedes desactivar tu propia cuenta ni quitarte el rol
+            Administrador.
           </p>
 
           <form onSubmit={guardar} className="mt-4 space-y-3.5">
@@ -272,20 +273,21 @@ export function UsuariosView() {
               >
                 <option value="ADMIN">Administrador</option>
                 <option value="DESPACHADOR">Despachador</option>
+                <option value="JEFE_UNIDAD">Jefe de unidad</option>
                 <option value="BOMBERO">Bombero</option>
               </select>
             </div>
 
             <div>
               <label htmlFor="u-bomb" className="bcbm-label">
-                Bombero asociado {rol === 'BOMBERO' ? '*' : '(opcional)'}
+                Bombero asociado {rol === 'BOMBERO' || rol === 'JEFE_UNIDAD' ? '*' : '(opcional)'}
               </label>
               <select
                 id="u-bomb"
                 className="bcbm-input"
                 value={bomberoId}
                 onChange={(e) => setBomberoId(e.target.value)}
-                required={rol === 'BOMBERO'}
+                required={rol === 'BOMBERO' || rol === 'JEFE_UNIDAD'}
               >
                 <option value="">Sin vínculo</option>
                 {bomberos.map((b) => (

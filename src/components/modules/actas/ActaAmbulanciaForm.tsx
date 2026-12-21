@@ -6,6 +6,7 @@ import {
   type ActaAmbulanciaDatos,
 } from '@/lib/domain/actas-oficiales';
 import { HOSPITALES_MANAGUA } from '@/lib/domain/hospitales-managua';
+import { FirmaTactilPad } from '@/components/ui/FirmaTactilPad';
 
 export function ActaAmbulanciaForm({
   formato,
@@ -975,6 +976,16 @@ export function ActaAmbulanciaForm({
                   }
                 />
               </div>
+              <div className="sm:col-span-3 pt-1">
+                <FirmaTactilPad
+                  label="Firma táctil del paciente (Rehúso de asistencia / traslado)"
+                  hint="Se estampa automáticamente en el Acta Oficial PDF como respaldo legal."
+                  value={datos.firmas?.paciente_rehuso ?? null}
+                  onChange={(url) =>
+                    setField('firmas', { ...(datos.firmas ?? {}), paciente_rehuso: url })
+                  }
+                />
+              </div>
             </div>
           )}
         </div>
@@ -1120,6 +1131,26 @@ export function ActaAmbulanciaForm({
               onChange={(e) => setField('personal', e.target.value)}
             />
           </div>
+        </div>
+
+        {/* Firmas digitales táctiles para entrega en hospital y responsable de unidad */}
+        <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+          <FirmaTactilPad
+            label="Firma de médico / familiar receptor"
+            hint="Recepción del paciente en hospital o entrega de pertenencias."
+            value={datos.firmas?.receptor_hospital ?? null}
+            onChange={(url) =>
+              setField('firmas', { ...(datos.firmas ?? {}), receptor_hospital: url })
+            }
+          />
+          <FirmaTactilPad
+            label="Firma del responsable de unidad"
+            hint="Se estampa en el recuadro oficial de Firma y Sello del PDF."
+            value={datos.firmas?.responsable_unidad ?? null}
+            onChange={(url) =>
+              setField('firmas', { ...(datos.firmas ?? {}), responsable_unidad: url })
+            }
+          />
         </div>
       </div>
     </div>

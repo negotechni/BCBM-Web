@@ -9,7 +9,7 @@ async function actualizar(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
+    const { supabase } = await exigirSesion();
     const { id: rawId } = await context.params;
     const id = Number(rawId);
     if (!Number.isInteger(id) || id <= 0) {

@@ -1,4 +1,4 @@
-export type Rol = 'ADMIN' | 'DESPACHADOR' | 'BOMBERO';
+export type Rol = 'ADMIN' | 'DESPACHADOR' | 'JEFE_UNIDAD' | 'BOMBERO';
 
 export type EstadoBombero = 'DISPONIBLE' | 'EN_EMERGENCIA' | 'EN_SERVICIO' | 'DE_BAJA';
 export type EstadoUnidad = 'DISPONIBLE' | 'EN_EMERGENCIA' | 'EN_SERVICIO' | 'MANTENIMIENTO';

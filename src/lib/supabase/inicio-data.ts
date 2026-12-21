@@ -17,7 +17,7 @@ export async function obtenerResumenInicioEnriquecido(
   if (baseError) throw baseError;
 
   const base: InicioResumen = (baseData as InicioResumen) ?? {
-    institucional: sesion?.rol !== 'BOMBERO',
+    institucional: sesion?.rol === 'ADMIN' || sesion?.rol === 'DESPACHADOR',
     username: sesion?.username ?? 'usuario',
     rol: sesion?.rol ?? 'BOMBERO',
     fechaCorte: hoyManagua(),

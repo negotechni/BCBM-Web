@@ -7,6 +7,6 @@ export const dynamic = 'force-dynamic';
 export default async function OtrosServiciosPage() {
   const sesion = await obtenerSesionActiva();
   if (!sesion) redirect('/login');
-  if (sesion.rol === 'BOMBERO') redirect('/');
+  if (sesion.rol !== 'ADMIN' && sesion.rol !== 'DESPACHADOR') redirect('/');
   return <DespachoView otros={true} />;
 }

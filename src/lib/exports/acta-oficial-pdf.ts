@@ -52,6 +52,22 @@ function chk(val: boolean): string {
   return val ? '[X]' : '[ ]';
 }
 
+function estamparFirmaPng(
+  doc: jsPDF,
+  dataUrl: string | null | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) return;
+  try {
+    doc.addImage(dataUrl, 'PNG', x, y, w, h);
+  } catch {
+    // Si una firma está dañada o vacía, conservar la línea impresa
+  }
+}
+
 function v(val: string | number | null | undefined, fallback = '—'): string {
   const s = String(val ?? '').trim();
   return s || fallback;
@@ -484,13 +500,26 @@ function renderActaAmbulancia(
     body: [
       [{ content: textoRehuso, colSpan: 3 }],
       [
-        'Firma del Paciente: ___________________',
+        datos.firmas?.paciente_rehuso
+          ? 'Firma del Paciente (capturada digitalmente):'
+          : 'Firma del Paciente: ___________________',
         `Testigo: ${v(datos.rehuso.testigo)}`,
         `N° Cédula Testigo: ${v(datos.rehuso.cedula_testigo)}`,
       ],
     ],
   });
   y = getLastY(doc, y) + 6;
+  if (datos.rehuso.aplica && datos.firmas?.paciente_rehuso) {
+    y = ensureSpace(doc, y, 48, headerOpts);
+    doc.setDrawColor(...BORDER);
+    doc.roundedRect(margin, y, 165, 42, 3, 3, 'S');
+    estamparFirmaPng(doc, datos.firmas.paciente_rehuso, margin + 6, y + 3, 153, 30);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(...MUTED);
+    doc.text('Firma digital del paciente (Rehúso)', margin + 82.5, y + 39, { align: 'center' });
+    y += 48;
+  }
 
   // Centro Asistencial + Instituciones + Firmas
   y = ensureSpace(doc, y, 175, headerOpts);
@@ -531,20 +560,34 @@ function renderActaAmbulancia(
   });
   y = getLastY(doc, y) + 10;
 
-  // Responsable de unidad, Personal y recuadro Firma y Sello
-  y = ensureSpace(doc, y, 75, headerOpts);
+  // Responsable de unidad, Personal y recuadros de Firma táctil / Sello
+  const tieneFirmaReceptor = Boolean(datos.firmas?.receptor_hospital);
+  y = ensureSpace(doc, y, 80, headerOpts);
+  const textoAncho = tieneFirmaReceptor ? contentW - 315 : contentW - 165;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...INK);
   doc.text(`RESPONSABLE DE UNIDAD: ${v(datos.responsable_unidad)}`, margin, y + 12);
   doc.setFont('helvetica', 'normal');
-  const persLines = doc.splitTextToSize(`PERSONAL: ${v(datos.personal)}`, contentW - 165);
+  const persLines = doc.splitTextToSize(`PERSONAL: ${v(datos.personal)}`, Math.max(180, textoAncho));
   doc.text(persLines, margin, y + 26);
+
+  if (tieneFirmaReceptor) {
+    const recX = pageW - margin - 308;
+    doc.setDrawColor(...INK);
+    doc.roundedRect(recX, y, 150, 56, 4, 4, 'S');
+    estamparFirmaPng(doc, datos.firmas?.receptor_hospital, recX + 10, y + 4, 130, 34);
+    doc.line(recX + 12, y + 40, recX + 138, y + 40);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.text('Firma médico / receptor', recX + 75, y + 51, { align: 'center' });
+  }
 
   // Recuadro Firma y sello a la derecha
   const boxX = pageW - margin - 150;
   doc.setDrawColor(...INK);
   doc.roundedRect(boxX, y, 150, 56, 4, 4, 'S');
+  estamparFirmaPng(doc, datos.firmas?.responsable_unidad, boxX + 10, y + 4, 130, 34);
   doc.line(boxX + 12, y + 40, boxX + 138, y + 40);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);

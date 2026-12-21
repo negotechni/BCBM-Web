@@ -16,8 +16,13 @@ export const LOCALE = 'es-NI';
 export const ROL_LABELS: Record<Rol, string> = {
   ADMIN: 'Administrador',
   DESPACHADOR: 'Despachador',
+  JEFE_UNIDAD: 'Jefe de unidad',
   BOMBERO: 'Bombero',
 };
+
+export function esRolCabina(rol: Rol): boolean {
+  return rol === 'ADMIN' || rol === 'DESPACHADOR';
+}
 
 export const ESTADO_BOMBERO_LABELS: Record<EstadoBombero, string> = {
   DISPONIBLE: 'Disponible',

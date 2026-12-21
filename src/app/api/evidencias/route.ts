@@ -21,8 +21,7 @@ export async function GET(request: Request) {
       throw new HttpError(400, 'ID de registro inválido.');
     }
 
-    const roles = entidad === 'EMERGENCIA' ? (['ADMIN', 'DESPACHADOR'] as const) : undefined;
-    const { supabase } = await exigirSesion(roles ? [...roles] : undefined);
+    const { supabase } = await exigirSesion();
 
     const { data: rows, error } = await supabase
       .from('evidencia_adjunto')
@@ -79,8 +78,8 @@ export async function POST(request: Request) {
       throw new HttpError(400, 'ID de registro inválido.');
     }
 
-    const allowedRoles = entidad === 'EMERGENCIA' ? ['ADMIN', 'DESPACHADOR'] : ['ADMIN'];
-    const { supabase } = await exigirSesion(allowedRoles as ('ADMIN' | 'DESPACHADOR')[]);
+    const { supabase } =
+      entidad === 'MANTENIMIENTO' ? await exigirSesion(['ADMIN']) : await exigirSesion();
 
     if (!(archivo instanceof File) || archivo.size <= 0) {
       throw new HttpError(400, 'Selecciona un archivo válido (imagen JPG/PNG/WebP o PDF).');

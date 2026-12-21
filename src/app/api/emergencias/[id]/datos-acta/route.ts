@@ -15,7 +15,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { supabase } = await exigirSesion(['ADMIN', 'DESPACHADOR']);
+    const { supabase } = await exigirSesion();
     const { id: rawId } = await context.params;
     const id = Number(rawId);
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'ID de emergencia inválido.');

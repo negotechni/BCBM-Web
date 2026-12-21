@@ -191,7 +191,7 @@ export function PersonalView() {
             GESTIÓN INSTITUCIONAL
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20282f]">
-            {rol === 'BOMBERO' ? 'Mi ficha' : 'Personal'}
+            {rol === 'BOMBERO' || rol === 'JEFE_UNIDAD' ? 'Mi ficha' : 'Personal'}
           </h1>
           <p className="text-xs sm:text-sm text-[#697580]">
             Fichas del personal, rangos, compañías, escuadras A/B y disponibilidad operativa en vivo.
@@ -225,7 +225,7 @@ export function PersonalView() {
                 onChange={(e) => setBuscar(e.target.value)}
               />
             </div>
-            {rol !== 'BOMBERO' && (
+            {rol !== 'BOMBERO' && rol !== 'JEFE_UNIDAD' && (
               <>
                 <select
                   aria-label="Filtrar por compañía"

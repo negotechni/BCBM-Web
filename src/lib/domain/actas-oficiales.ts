@@ -154,6 +154,11 @@ export interface ActaAmbulanciaDatos {
   instituciones: InstitucionApoyoActa[];
   responsable_unidad: string;
   personal: string;
+  firmas?: {
+    paciente_rehuso?: string | null;
+    receptor_hospital?: string | null;
+    responsable_unidad?: string | null;
+  };
 }
 
 export interface AreaIncendioActa {
@@ -554,6 +559,11 @@ export function crearDatosAmbulancia(
     instituciones,
     responsable_unidad: src.responsable_unidad ?? responsable,
     personal: src.personal ?? personal,
+    firmas: {
+      paciente_rehuso: src.firmas?.paciente_rehuso ?? null,
+      receptor_hospital: src.firmas?.receptor_hospital ?? null,
+      responsable_unidad: src.firmas?.responsable_unidad ?? null,
+    },
   };
 }
 

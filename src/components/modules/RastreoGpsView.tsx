@@ -476,7 +476,7 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {rol !== 'BOMBERO' && (
+          {(rol === 'ADMIN' || rol === 'DESPACHADOR') && (
             <Link href="/mapa" className="bcbm-btn bcbm-btn-secondary">
               <MapPin className="h-4 w-4 text-[#651a21]" />
               <span>Ver Mapa Operativo</span>
@@ -670,7 +670,7 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
               Unidades transmitiendo GPS ahora ({ubicaciones.length})
             </h2>
           </div>
-          {rol !== 'BOMBERO' && (
+          {(rol === 'ADMIN' || rol === 'DESPACHADOR') && (
             <Link href="/mapa" className="text-xs font-bold text-[#af2029] hover:underline">
               Abrir en Mapa Operativo →
             </Link>

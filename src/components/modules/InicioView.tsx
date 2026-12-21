@@ -357,6 +357,49 @@ export function InicioView({ inicial }: { inicial: InicioResumen }) {
           </p>
         </section>
 
+        {/* Banner destacado de operación en escena */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Link
+            href="/mi-salida"
+            className="group flex items-center justify-between gap-3 rounded-2xl border-2 border-[#b8242c] bg-[#fff5f6] p-4 shadow-xs transition-all hover:bg-[#fdecef]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#b8242c] text-white shadow-xs">
+                <Radio className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-base font-extrabold text-[#651a21]">
+                  Mi salida activa
+                </div>
+                <div className="text-xs text-[#546470]">
+                  Reportar llegada, estado por radio, subir fotos y llenar acta con firma táctil.
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#b8242c] transition-transform group-hover:translate-x-0.5" />
+          </Link>
+
+          <Link
+            href="/rastreo"
+            className="group flex items-center justify-between gap-3 rounded-2xl border border-[#bde0cb] bg-[#f4fbf7] p-4 shadow-xs transition-all hover:bg-[#e5f6ec]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1f8a52] text-white shadow-xs">
+                <Truck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-base font-extrabold text-[#1c6b42]">
+                  GPS en vivo de unidad
+                </div>
+                <div className="text-xs text-[#546470]">
+                  Transmitir la ubicación en tiempo real de tu unidad hacia el mapa de cabina.
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#1f8a52] transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+
         {/* Accesos del bombero */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <QuickModuleCard

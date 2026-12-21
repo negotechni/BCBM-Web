@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   ExternalLink,
   FileText,
   ImageIcon,
@@ -38,6 +39,7 @@ export function EvidenciasPanel({
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const camRef = useRef<HTMLInputElement | null>(null);
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -58,14 +60,8 @@ export function EvidenciasPanel({
     void cargar();
   }, [cargar]);
 
-  async function subir(e: React.FormEvent) {
-    e.preventDefault();
+  async function subirArchivoDirecto(file: File) {
     if (subiendo) return;
-    const file = fileRef.current?.files?.[0];
-    if (!file) {
-      setError('Selecciona una foto (JPG/PNG/WebP) o documento PDF.');
-      return;
-    }
     setSubiendo(true);
     setError(null);
     setOkMsg(null);
@@ -82,6 +78,7 @@ export function EvidenciasPanel({
 
       setDescripcion('');
       if (fileRef.current) fileRef.current.value = '';
+      if (camRef.current) camRef.current.value = '';
       setOkMsg(data.mensaje || 'Evidencia adjuntada correctamente.');
       await cargar();
     } catch (err) {
@@ -89,6 +86,16 @@ export function EvidenciasPanel({
     } finally {
       setSubiendo(false);
     }
+  }
+
+  async function subir(e: React.FormEvent) {
+    e.preventDefault();
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      setError('Selecciona una foto (JPG/PNG/WebP) o documento PDF.');
+      return;
+    }
+    await subirArchivoDirecto(file);
   }
 
   async function eliminar(ev: EvidenciaRow) {
@@ -123,35 +130,57 @@ export function EvidenciasPanel({
       <FeedbackBanner tipo="ok" mensaje={okMsg} onClose={() => setOkMsg(null)} />
 
       {puedeSubir && (
-        <form onSubmit={subir} className="grid grid-cols-1 gap-2 rounded-md border border-[#e5eaee] bg-white p-3 sm:grid-cols-12">
-          <div className="sm:col-span-5">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              className="block w-full text-xs text-[#42505b] file:mr-2 file:rounded file:border-0 file:bg-[#f2e4e6] file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#651a21] hover:file:bg-[#ebd4d7]"
-              required
-            />
-          </div>
-          <div className="sm:col-span-5">
-            <input
-              type="text"
-              maxLength={200}
-              className="bcbm-input text-xs"
-              placeholder="Descripción breve (ej. Daños fachada, factura taller…)"
-              value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-2 flex items-center">
-            <button
-              type="submit"
-              disabled={subiendo}
-              className="bcbm-btn bcbm-btn-primary w-full text-xs"
-            >
-              {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-              <span>Subir</span>
-            </button>
+        <form onSubmit={subir} className="space-y-2 rounded-md border border-[#e5eaee] bg-white p-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+            <div className="sm:col-span-5 flex items-center gap-2">
+              <input
+                ref={camRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void subirArchivoDirecto(f);
+                }}
+              />
+              <button
+                type="button"
+                disabled={subiendo}
+                onClick={() => camRef.current?.click()}
+                className="bcbm-btn bcbm-btn-secondary shrink-0 text-xs py-1.5"
+                title="Tomar foto directamente con la cámara del teléfono"
+              >
+                <Camera className="h-3.5 w-3.5 text-[#b8242c]" />
+                <span>Cámara</span>
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="block w-full min-w-0 text-xs text-[#42505b] file:mr-2 file:rounded file:border-0 file:bg-[#f2e4e6] file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#651a21] hover:file:bg-[#ebd4d7]"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <input
+                type="text"
+                maxLength={200}
+                className="bcbm-input text-xs"
+                placeholder="Descripción breve (ej. Daños fachada, escena, paciente…)"
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-center">
+              <button
+                type="submit"
+                disabled={subiendo}
+                className="bcbm-btn bcbm-btn-primary w-full text-xs"
+              >
+                {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                <span>Subir</span>
+              </button>
+            </div>
           </div>
         </form>
       )}
