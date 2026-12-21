@@ -12,7 +12,8 @@ export async function middleware(request: NextRequest) {
     pathname === '/favicon.ico' ||
     pathname === '/icon.png' ||
     pathname === '/manifest.webmanifest' ||
-    pathname === '/sw.js'
+    pathname === '/sw.js' ||
+    pathname.startsWith('/api/gps/traccar')
   ) {
     return NextResponse.next();
   }

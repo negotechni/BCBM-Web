@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       supabase
         .from('unidad_ubicacion')
         .select(
-          'unidad_id, activo, latitud, longitud, velocidad_kmh, rumbo, precision_m, bateria_pct, actualizado_en, unidad:unidad_id(codigo, tipo, estado), usuario:reportado_por(username)',
+          'unidad_id, activo, fuente, latitud, longitud, velocidad_kmh, rumbo, precision_m, bateria_pct, actualizado_en, unidad:unidad_id(codigo, tipo, estado), usuario:reportado_por(username)',
         )
         .eq('activo', true)
         .order('actualizado_en', { ascending: false }),
@@ -84,13 +84,14 @@ export async function GET(request: Request) {
         unidad_tipo: u?.tipo ?? '',
         unidad_estado: u?.estado ?? 'DISPONIBLE',
         activo: Boolean(r.activo),
+        fuente: r.fuente === 'TRACCAR' ? 'TRACCAR' : 'PWA',
         latitud: Number(r.latitud),
         longitud: Number(r.longitud),
         velocidad_kmh: r.velocidad_kmh !== null ? Number(r.velocidad_kmh) : null,
         rumbo: r.rumbo !== null ? Number(r.rumbo) : null,
         precision_m: r.precision_m !== null ? Number(r.precision_m) : null,
         bateria_pct: r.bateria_pct !== null ? Number(r.bateria_pct) : null,
-        reportado_por_username: usr?.username ?? 'cabina',
+        reportado_por_username: usr?.username ?? (r.fuente === 'TRACCAR' ? 'Traccar Client' : 'cabina'),
         actualizado_en: r.actualizado_en,
       };
     });

@@ -429,7 +429,7 @@ export default function MapaLeafletCanvas({
                 <strong>Velocidad:</strong> ${esc(velTxt)} · <strong>Precisión:</strong> ${esc(precTxt)}${esc(batTxt)}
               </div>
               <div style="font-size:11px;color:#697580;margin-top:3px;">
-                <strong>GPS por:</strong> ${esc(u.reportado_por_username)} · ${esc(haceTxt)} (${esc(formatearFechaHora(u.actualizado_en, '—', false))})
+                <strong>GPS (${u.fuente === 'TRACCAR' ? 'Traccar 24/7' : 'PWA'}):</strong> ${esc(u.reportado_por_username)} · ${esc(haceTxt)} (${esc(formatearFechaHora(u.actualizado_en, '—', false))})
               </div>
               <div style="margin-top:8px;display:flex;gap:10px;">
                 <a href="${urlGoogleMaps(u.latitud, u.longitud)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#1f4d7a;font-weight:700;text-decoration:underline;">Google Maps</a>

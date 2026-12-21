@@ -225,6 +225,7 @@ export interface UnidadUbicacionLive {
   unidad_tipo: string;
   unidad_estado: EstadoUnidad;
   activo: boolean;
+  fuente?: 'PWA' | 'TRACCAR';
   latitud: number;
   longitud: number;
   velocidad_kmh: number | null;

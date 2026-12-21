@@ -4,14 +4,19 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BatteryCharging,
+  Check,
   Compass,
+  Copy,
   Gauge,
+  KeyRound,
   Loader2,
   MapPin,
   Navigation,
   Power,
   Radio,
   RefreshCw,
+  Satellite,
+  Send,
   ShieldAlert,
   Smartphone,
   Square,
@@ -19,7 +24,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { segundosDesdeManagua } from '@/lib/domain/cabina-helpers';
-import { ESTADO_UNIDAD_LABELS } from '@/lib/domain/constants';
+import { BCBM_ESTACION_CENTRAL, ESTADO_UNIDAD_LABELS } from '@/lib/domain/constants';
 import { formatearFechaHora } from '@/lib/domain/datetime';
 import type { Rol, UnidadRow, UnidadUbicacionLive } from '@/lib/domain/types';
 import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
@@ -80,6 +85,16 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
   } | null>(null);
   const [pingsEnviados, setPingsEnviados] = useState(0);
 
+  // Opción B: Configuración Traccar Client (solo ADMIN ve/edita el token)
+  const [traccarCfg, setTraccarCfg] = useState<{
+    traccar_activo: boolean;
+    traccar_token: string;
+    actualizado_en: string | null;
+  } | null>(null);
+  const [traccarBusy, setTraccarBusy] = useState(false);
+  const [copiadoUrl, setCopiadoUrl] = useState(false);
+  const [origin, setOrigin] = useState('https://bcbm-web.vercel.app');
+
   const watchIdRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const ultimoEnvioMsRef = useRef<number>(0);
@@ -119,7 +134,19 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
 
   useEffect(() => {
     void cargar();
-  }, [cargar]);
+    if (typeof window !== 'undefined') {
+      setOrigin(window.location.origin);
+    }
+    if (rol === 'ADMIN') {
+      void apiFetch<{
+        traccar_activo: boolean;
+        traccar_token: string;
+        actualizado_en: string | null;
+      }>('/api/gps/config')
+        .then(setTraccarCfg)
+        .catch(() => undefined);
+    }
+  }, [cargar, rol]);
 
   useCabinaRealtime({
     tablas: ['unidad_ubicacion', 'unidad'],
@@ -354,6 +381,77 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
       await cargar(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo detener la señal.');
+    }
+  }
+
+  async function actualizarTraccar(opts: { traccar_activo?: boolean; rotar_token?: boolean }) {
+    if (traccarBusy) return;
+    if (
+      opts.rotar_token &&
+      !window.confirm(
+        '¿Regenerar el token secreto de Traccar? Los teléfonos que ya tienen Traccar Client deberán actualizar la URL del servidor.',
+      )
+    ) {
+      return;
+    }
+    setTraccarBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{
+        mensaje: string;
+        traccar_activo: boolean;
+        traccar_token: string;
+        actualizado_en: string | null;
+      }>('/api/gps/config', {
+        method: 'POST',
+        body: JSON.stringify(opts),
+      });
+      setTraccarCfg({
+        traccar_activo: res.traccar_activo,
+        traccar_token: res.traccar_token,
+        actualizado_en: res.actualizado_en,
+      });
+      setOkMsg(res.mensaje);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar la configuración Traccar.');
+    } finally {
+      setTraccarBusy(false);
+    }
+  }
+
+  async function probarPingTraccar() {
+    if (!traccarCfg?.traccar_token || traccarBusy) return;
+    const codigo = unidadSeleccionada?.codigo || unidades[0]?.codigo;
+    if (!codigo) {
+      setError('Selecciona una unidad para enviar el ping de prueba.');
+      return;
+    }
+    setTraccarBusy(true);
+    setError(null);
+    try {
+      const url = `/api/gps/traccar?token=${encodeURIComponent(traccarCfg.traccar_token)}&id=${encodeURIComponent(codigo)}&lat=${BCBM_ESTACION_CENTRAL.latitud}&lon=${BCBM_ESTACION_CENTRAL.longitud}&speed=0&accuracy=10&batt=100`;
+      const res = await fetch(url);
+      const data = (await res.json()) as { ok?: boolean; error?: string; unidad?: string };
+      if (!res.ok) throw new Error(data.error || 'Error en prueba de Traccar.');
+      setOkMsg(`Ping de prueba Traccar recibido para ${data.unidad ?? codigo}. Ya aparece en el mapa.`);
+      await cargar(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo probar el endpoint Traccar.');
+    } finally {
+      setTraccarBusy(false);
+    }
+  }
+
+  async function copiarUrlTraccar() {
+    if (!traccarCfg?.traccar_token) return;
+    const url = `${origin}/api/gps/traccar?token=${traccarCfg.traccar_token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiadoUrl(true);
+      setOkMsg('URL de Traccar Client copiada al portapapeles.');
+      window.setTimeout(() => setCopiadoUrl(false), 2500);
+    } catch {
+      setError('No se pudo copiar la URL automáticamente.');
     }
   }
 
@@ -598,7 +696,7 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-display text-lg font-bold text-[#20282f]">
                           {u.unidad_codigo}
                         </span>
@@ -606,6 +704,15 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
                           label={reciente ? 'En línea' : 'Señal antigua'}
                           tone={reciente ? 'ok' : 'warning'}
                         />
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            u.fuente === 'TRACCAR'
+                              ? 'bg-[#e8f0fe] text-[#1d4ed8]'
+                              : 'bg-[#f3f5f7] text-[#42505b]'
+                          }`}
+                        >
+                          {u.fuente === 'TRACCAR' ? 'Traccar 24/7' : 'PWA'}
+                        </span>
                       </div>
                       <div className="text-[11px] text-[#546470]">
                         {u.unidad_tipo} · {ESTADO_UNIDAD_LABELS[u.unidad_estado]}
@@ -637,6 +744,137 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Opción B: Rastreo 24/7 en segundo plano con Traccar Client */}
+      <div className="bcbm-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#edf0f3] pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#edf4fc] text-[#1d4ed8]">
+              <Satellite className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#1d4ed8]">
+                OPCIÓN B · SEGUNDO PLANO CON PANTALLA APAGADA
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#20282f]">
+                Rastreo 24/7 con app gratuita Traccar Client (Android / iPhone)
+              </h2>
+              <p className="text-xs text-[#697580]">
+                Ideal para dejar un teléfono en la unidad transmitiendo ubicación continua incluso con
+                la pantalla bloqueada o usando otras apps.
+              </p>
+            </div>
+          </div>
+
+          {rol === 'ADMIN' && traccarCfg && (
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d8dfe5] bg-[#fafbfc] px-3 py-1.5 text-xs font-bold text-[#20282f]">
+              <input
+                type="checkbox"
+                checked={traccarCfg.traccar_activo}
+                disabled={traccarBusy}
+                onChange={(e) => void actualizarTraccar({ traccar_activo: e.target.checked })}
+                className="h-4 w-4 accent-[#1d4ed8]"
+              />
+              <span>{traccarCfg.traccar_activo ? 'Recepción activa' : 'Recepción pausada'}</span>
+            </label>
+          )}
+        </div>
+
+        {/* Pasos de configuración */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
+          <div className="rounded-lg border border-[#e5eaee] bg-[#fafbfc] p-3">
+            <div className="font-bold text-[#20282f]">1. Instala Traccar Client</div>
+            <p className="mt-1 text-[#546470]">
+              Descarga gratis <strong>Traccar Client</strong> desde Google Play (Android) o App Store
+              (iPhone) y otorga permiso de ubicación <strong>&ldquo;Permitir siempre&rdquo;</strong>.
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#e5eaee] bg-[#fafbfc] p-3">
+            <div className="font-bold text-[#20282f]">2. Identificador del dispositivo</div>
+            <p className="mt-1 text-[#546470]">
+              Escribe exactamente el código de la unidad en{' '}
+              <em>Identificador de dispositivo</em>: por ejemplo{' '}
+              <strong className="font-mono text-[#651a21]">
+                {unidadSeleccionada?.codigo ?? 'M-19'}
+              </strong>{' '}
+              (también acepta <span className="font-mono">M-20</span>,{' '}
+              <span className="font-mono">M-41</span>, etc.).
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#e5eaee] bg-[#fafbfc] p-3">
+            <div className="font-bold text-[#20282f]">3. Parámetros recomendados</div>
+            <ul className="mt-1 space-y-0.5 text-[#546470]">
+              <li>• Frecuencia: <strong>10 segundos</strong></li>
+              <li>• Distancia: <strong>10 metros</strong></li>
+              <li>• Precisión de ubicación: <strong>Alta</strong></li>
+            </ul>
+          </div>
+        </div>
+
+        {/* URL del servidor (solo ADMIN ve el token secreto completo) */}
+        {rol === 'ADMIN' ? (
+          <div className="rounded-xl border border-[#c4daf8] bg-[#f5f9ff] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#1d4ed8]">
+                URL del servidor para pegar en Traccar Client (incluye token secreto)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copiarUrlTraccar()}
+                  disabled={!traccarCfg?.traccar_token}
+                  className="bcbm-btn bcbm-btn-primary py-1.5 px-3 text-xs"
+                >
+                  {copiadoUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiadoUrl ? 'Copiada' : 'Copiar URL'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void probarPingTraccar()}
+                  disabled={traccarBusy || !traccarCfg?.traccar_activo}
+                  className="bcbm-btn bcbm-btn-secondary py-1.5 px-3 text-xs"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>Probar con {unidadSeleccionada?.codigo ?? 'unidad'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void actualizarTraccar({ rotar_token: true })}
+                  disabled={traccarBusy}
+                  className="bcbm-btn bcbm-btn-danger py-1.5 px-3 text-xs"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Regenerar token</span>
+                </button>
+              </div>
+            </div>
+            <input
+              type="text"
+              readOnly
+              aria-label="URL del servidor Traccar Client"
+              className="bcbm-input font-mono text-xs bg-white"
+              value={
+                traccarCfg?.traccar_token
+                  ? `${origin}/api/gps/traccar?token=${traccarCfg.traccar_token}`
+                  : 'Cargando URL…'
+              }
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <p className="text-[11px] text-[#42505b]">
+              Compatible tanto con el protocolo OsmAnd clásico (GET/POST) como con el formato JSON de
+              Traccar Client v9+. Comparte esta URL únicamente con los teléfonos autorizados de la
+              estación.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#e0e5e9] bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#546470]">
+            Por seguridad, la <strong>URL del servidor con token</strong> para configurar Traccar
+            Client solo es visible para cuentas con rol <strong>Administrador</strong>. Solicítala a
+            tu jefe de cabina o usa la <strong>Opción A</strong> arriba directamente desde este
+            navegador.
           </div>
         )}
       </div>
