@@ -15,6 +15,7 @@ import {
   FileDown,
   FileText,
   Flame,
+  Link2,
   Loader2,
   MapPin,
   MapPinCheck,
@@ -29,6 +30,7 @@ import {
   Trash2,
   Truck,
   User,
+  X,
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
@@ -41,6 +43,7 @@ import {
   urlWaze,
   urlWhatsappCompartir,
 } from '@/lib/domain/cabina-helpers';
+import { parsearCoordenadasTexto } from '@/lib/domain/ubicacion-parser';
 import { guardarBorrador, leerBorrador, limpiarBorrador } from '@/lib/offline/draft-storage';
 import {
   ESTADO_EMERGENCIA_LABELS,
@@ -116,6 +119,21 @@ export function EmergenciasView() {
   const [fDescripcion, setFDescripcion] = useState('');
   const [fLat, setFLat] = useState<number | null>(null);
   const [fLon, setFLon] = useState<number | null>(null);
+
+  // Pegado rápido de ubicación desde WhatsApp / Google Maps / Waze (modal formulario)
+  const [fLinkUbicacion, setFLinkUbicacion] = useState('');
+  const [resolviendoLink, setResolviendoLink] = useState(false);
+  const [linkAviso, setLinkAviso] = useState<{
+    tipo: 'ok' | 'warn' | 'error';
+    texto: string;
+    direccionSugerida?: string | null;
+  } | null>(null);
+
+  // Pegado rápido de ubicación WhatsApp directo en la Ficha de Mando (acta ya creada)
+  const [quickLinkOpen, setQuickLinkOpen] = useState(false);
+  const [quickLinkTexto, setQuickLinkTexto] = useState('');
+  const [quickLinkBusy, setQuickLinkBusy] = useState(false);
+  const [quickLinkError, setQuickLinkError] = useState<string | null>(null);
 
   // Buscador de ubicación Nominatim + asistente de referencia nicaragüense
   const [mostrarUbicacion, setMostrarUbicacion] = useState(false);
@@ -300,7 +318,9 @@ export function EmergenciasView() {
     setFDescripcion(em?.descripcion ?? borrador?.fDescripcion ?? '');
     setFLat(em?.latitud ?? borrador?.fLat ?? null);
     setFLon(em?.longitud ?? borrador?.fLon ?? null);
-    setMostrarUbicacion(Boolean(em?.latitud ?? borrador?.fLat));
+    setFLinkUbicacion('');
+    setLinkAviso(null);
+    setMostrarUbicacion(false);
     setRefQuery('');
     setLugares([]);
     setAvisoRef(null);
@@ -445,6 +465,143 @@ export function EmergenciasView() {
     setFDescripcion('');
     setFLat(null);
     setFLon(null);
+    setFLinkUbicacion('');
+    setLinkAviso(null);
+  }
+
+  useEffect(() => {
+    setQuickLinkOpen(false);
+    setQuickLinkTexto('');
+    setQuickLinkError(null);
+  }, [selectedId]);
+
+  async function resolverEnlaceUbicacion(textoOverride?: string) {
+    const raw = (textoOverride ?? fLinkUbicacion).trim();
+    if (!raw) {
+      setLinkAviso({
+        tipo: 'error',
+        texto: 'Pega un enlace de WhatsApp, Google Maps, Waze o coordenadas (ej. 12.1363, -86.2513).',
+      });
+      return;
+    }
+
+    // Resolución local inmediata si el texto ya contiene coordenadas directas
+    const local = parsearCoordenadasTexto(raw);
+    if (local) {
+      setFLat(local.latitud);
+      setFLon(local.longitud);
+      setLinkAviso({
+        tipo: local.enNicaragua ? 'ok' : 'warn',
+        texto: local.enNicaragua
+          ? `${local.fuente}: GPS fijado (${local.latitud}, ${local.longitud}).`
+          : `${local.fuente}: coordenadas fuera de Nicaragua (${local.latitud}, ${local.longitud}). Verifica el enlace.`,
+      });
+    }
+
+    setResolviendoLink(true);
+    try {
+      const res = await apiFetch<{
+        latitud: number;
+        longitud: number;
+        fuente: string;
+        enNicaragua: boolean;
+        direccionSugerida: string | null;
+      }>('/api/ubicacion/resolver', {
+        method: 'POST',
+        body: JSON.stringify({ texto: raw }),
+      });
+
+      setFLat(res.latitud);
+      setFLon(res.longitud);
+      if (res.direccionSugerida && !fDireccion.trim()) {
+        setFDireccion(res.direccionSugerida.slice(0, 200));
+      }
+      setLinkAviso({
+        tipo: res.enNicaragua ? 'ok' : 'warn',
+        texto: res.enNicaragua
+          ? `${res.fuente}: GPS fijado (${res.latitud}, ${res.longitud}). Al guardar aparecerá en el Mapa Operativo y Waze/Maps.`
+          : `${res.fuente}: coordenadas fuera de Nicaragua (${res.latitud}, ${res.longitud}). Revisa que el enlace sea correcto.`,
+        direccionSugerida: res.direccionSugerida,
+      });
+    } catch (err) {
+      if (!local) {
+        setLinkAviso({
+          tipo: 'error',
+          texto:
+            err instanceof Error
+              ? err.message
+              : 'No se pudo extraer la ubicación del enlace pegado.',
+        });
+      }
+    } finally {
+      setResolviendoLink(false);
+    }
+  }
+
+  async function guardarUbicacionRapidaEnSeleccionada(textoOverride?: string) {
+    if (!seleccionada || seleccionada.estado === 'CERRADA' || quickLinkBusy) return;
+    const raw = (textoOverride ?? quickLinkTexto).trim();
+    if (!raw) {
+      setQuickLinkError('Pega el enlace enviado por WhatsApp o las coordenadas GPS.');
+      return;
+    }
+
+    setQuickLinkBusy(true);
+    setQuickLinkError(null);
+    setError(null);
+    try {
+      const res = await apiFetch<{
+        latitud: number;
+        longitud: number;
+        fuente: string;
+        enNicaragua: boolean;
+        direccionSugerida: string | null;
+      }>('/api/ubicacion/resolver', {
+        method: 'POST',
+        body: JSON.stringify({ texto: raw }),
+      });
+
+      const direccionFinal = seleccionada.direccion?.trim()
+        ? seleccionada.direccion
+        : (res.direccionSugerida?.slice(0, 200) ?? '');
+
+      await apiFetch<{ id: number; mensaje: string }>('/api/emergencias', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: seleccionada.id,
+          version: seleccionada.version,
+          numero_acta: seleccionada.numero_acta ?? '',
+          fecha_hora: seleccionada.fecha_hora,
+          escuadra: seleccionada.escuadra ?? '',
+          solicitante: seleccionada.solicitante ?? '',
+          telefono: seleccionada.telefono ?? '',
+          direccion: direccionFinal,
+          descripcion: seleccionada.descripcion ?? '',
+          tipo_id: seleccionada.tipo_id,
+          prioridad: seleccionada.prioridad,
+          latitud: res.latitud,
+          longitud: res.longitud,
+          despacho: null,
+        }),
+      });
+
+      setQuickLinkOpen(false);
+      setQuickLinkTexto('');
+      setOkMsg(
+        `Acta ${refActa(seleccionada)}: ubicación GPS fijada (${res.latitud}, ${res.longitud}). Ya está visible en el Mapa Operativo y lista en Waze/Maps para las unidades.${
+          !res.enNicaragua ? ' (Aviso: coordenadas fuera de Nicaragua).' : ''
+        }`,
+      );
+      await cargar(true);
+    } catch (err) {
+      setQuickLinkError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo guardar la ubicación en el acta.',
+      );
+    } finally {
+      setQuickLinkBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -1249,12 +1406,122 @@ export function EmergenciasView() {
 
                 {/* Dirección y datos clave de llamada */}
                 <div className="space-y-1 text-xs text-[#42505b]">
-                  <div className="flex items-start gap-1.5">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b8242c]" />
-                    <span className="font-medium">
-                      {seleccionada.direccion || 'Sin dirección registrada'}
-                    </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b8242c]" />
+                      <span className="font-medium">
+                        {seleccionada.direccion || 'Sin dirección registrada'}
+                      </span>
+                    </div>
+                    {seleccionada.latitud !== null && seleccionada.longitud !== null ? (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-[#bde0cb] bg-[#eaf7ef] px-2 py-0.5 text-[10px] font-bold text-[#1f6b40]">
+                        <MapPinCheck className="h-3 w-3" />
+                        <span>GPS activo</span>
+                      </span>
+                    ) : (
+                      seleccionada.estado !== 'CERRADA' && (
+                        <span className="shrink-0 rounded-full border border-[#f2d08b] bg-[#fff8e6] px-2 py-0.5 text-[10px] font-bold text-[#8a5d10]">
+                          Sin GPS
+                        </span>
+                      )
+                    )}
                   </div>
+
+                  {/* Pegado rápido de ubicación WhatsApp directo desde la Ficha de Mando */}
+                  {seleccionada.estado !== 'CERRADA' && (
+                    <div className="pt-1">
+                      {!quickLinkOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickLinkError(null);
+                            setQuickLinkOpen(true);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                            seleccionada.latitud === null
+                              ? 'border-[#1f6b40] bg-[#eaf7ef] text-[#14532d] hover:bg-[#daf2e3]'
+                              : 'border-[#d8dfe5] bg-white text-[#34414c] hover:bg-[#edf1f4]'
+                          }`}
+                        >
+                          <Link2 className="h-3.5 w-3.5 text-[#1f6b40]" />
+                          <span>
+                            {seleccionada.latitud === null
+                              ? 'Pegar ubicación de WhatsApp (para Mapa y Waze)'
+                              : 'Actualizar ubicación GPS desde WhatsApp'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-[#bde0cb] bg-[#f4fbf7] p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#14532d]">
+                              <Link2 className="h-3.5 w-3.5" />
+                              <span>Pegar enlace de WhatsApp / Google Maps / Waze</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={quickLinkBusy}
+                              onClick={() => {
+                                setQuickLinkOpen(false);
+                                setQuickLinkError(null);
+                              }}
+                              className="rounded p-0.5 text-[#546470] hover:bg-white"
+                              title="Cancelar"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div className="flex flex-col gap-1.5 sm:flex-row">
+                            <input
+                              type="text"
+                              autoFocus
+                              disabled={quickLinkBusy}
+                              value={quickLinkTexto}
+                              onChange={(e) => setQuickLinkTexto(e.target.value)}
+                              onPaste={(e) => {
+                                const pegado = e.clipboardData.getData('text');
+                                if (pegado && pegado.trim()) {
+                                  e.preventDefault();
+                                  setQuickLinkTexto(pegado.trim());
+                                  void guardarUbicacionRapidaEnSeleccionada(pegado.trim());
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void guardarUbicacionRapidaEnSeleccionada();
+                                }
+                              }}
+                              placeholder="Pega aquí el link de WhatsApp (ej. https://maps.app.goo.gl/...) o 12.136, -86.251"
+                              className="bcbm-input flex-1 bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={quickLinkBusy || !quickLinkTexto.trim()}
+                              onClick={() => void guardarUbicacionRapidaEnSeleccionada()}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1f6b40] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#175532] disabled:opacity-60"
+                            >
+                              {quickLinkBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <MapPinCheck className="h-3.5 w-3.5" />
+                              )}
+                              <span>Fijar GPS</span>
+                            </button>
+                          </div>
+                          <p className="text-[10px] text-[#35634a]">
+                            Al pegarlo se extrae automáticamente el pin, aparece en el{' '}
+                            <strong>Mapa Operativo</strong> y activa <strong>Ir con Waze / Google Maps</strong> en{' '}
+                            <strong>Mi salida activa</strong>.
+                          </p>
+                          {quickLinkError && (
+                            <p className="rounded-md border border-[#f5c2c7] bg-[#fff5f5] px-2 py-1 text-[11px] font-medium text-[#9b1c24]">
+                              {quickLinkError}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#697580]">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
@@ -1661,6 +1928,134 @@ export function EmergenciasView() {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Pegado rápido de ubicación desde WhatsApp / Google Maps / Waze (siempre visible) */}
+          <div className="rounded-xl border border-[#bde0cb] bg-[#f4fbf7] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="f-link-ubicacion"
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#14532d]"
+              >
+                <Link2 className="h-4 w-4 text-[#1f6b40]" />
+                <span>Ubicación desde WhatsApp / Google Maps / Waze</span>
+              </label>
+              {fLat !== null && fLon !== null ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#1f6b40] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                  <MapPinCheck className="h-3 w-3" />
+                  <span>
+                    {fLat.toFixed(5)}, {fLon.toFixed(5)}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-[#4a6b59]">
+                  Opcional · Sincroniza con Mapa Operativo y Waze
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="f-link-ubicacion"
+                type="text"
+                className="bcbm-input flex-1 bg-white text-xs"
+                placeholder="Pega el enlace enviado por WhatsApp (maps.google.com, maps.app.goo.gl, waze.com) o coordenadas"
+                value={fLinkUbicacion}
+                onChange={(e) => setFLinkUbicacion(e.target.value)}
+                onPaste={(e) => {
+                  const pegado = e.clipboardData.getData('text');
+                  if (pegado && pegado.trim()) {
+                    const limpio = pegado.trim();
+                    if (/https?:\/\//i.test(limpio) || parsearCoordenadasTexto(limpio)) {
+                      e.preventDefault();
+                      setFLinkUbicacion(limpio);
+                      void resolverEnlaceUbicacion(limpio);
+                    }
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void resolverEnlaceUbicacion();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                disabled={resolviendoLink || !fLinkUbicacion.trim()}
+                onClick={() => void resolverEnlaceUbicacion()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1f6b40] px-3 py-2 text-xs font-bold text-white hover:bg-[#175532] disabled:opacity-60"
+              >
+                {resolviendoLink ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <MapPin className="h-3.5 w-3.5" />
+                )}
+                <span>Extraer GPS</span>
+              </button>
+            </div>
+
+            {linkAviso && (
+              <div
+                className={`rounded-lg border px-2.5 py-2 text-xs ${
+                  linkAviso.tipo === 'ok'
+                    ? 'border-[#bde0cb] bg-white text-[#14532d]'
+                    : linkAviso.tipo === 'warn'
+                      ? 'border-[#f2d08b] bg-[#fff9e8] text-[#8a5d10]'
+                      : 'border-[#f5c2c7] bg-[#fff5f5] text-[#9b1c24]'
+                }`}
+              >
+                <p className="font-medium">{linkAviso.texto}</p>
+                {linkAviso.direccionSugerida &&
+                  fDireccion.trim() !== linkAviso.direccionSugerida.slice(0, 200) && (
+                    <button
+                      type="button"
+                      onClick={() => setFDireccion(linkAviso.direccionSugerida!.slice(0, 200))}
+                      className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-[#bde0cb] bg-[#eaf7ef] px-2 py-0.5 text-[11px] font-bold text-[#14532d] hover:bg-[#daf2e3]"
+                    >
+                      <MapPin className="h-3 w-3" />
+                      <span>Usar dirección detectada: {linkAviso.direccionSugerida}</span>
+                    </button>
+                  )}
+              </div>
+            )}
+
+            {fLat !== null && fLon !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={urlWaze(fLat, fLon)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#bfdbfe] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1d4ed8] hover:bg-[#eff6ff]"
+                  >
+                    <Navigation className="h-3 w-3" />
+                    <span>Probar en Waze</span>
+                  </a>
+                  <a
+                    href={urlGoogleMaps(fLat, fLon)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#d8dfe5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1f4d7a] hover:bg-[#ebf3fb]"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Ver en Google Maps</span>
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFLat(null);
+                    setFLon(null);
+                    setFLinkUbicacion('');
+                    setLinkAviso(null);
+                  }}
+                  className="text-[11px] font-semibold text-[#9b1c24] hover:underline"
+                >
+                  Quitar GPS
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

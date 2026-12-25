@@ -373,6 +373,14 @@ export function MiSalidaActivaView() {
                         </a>
                       </>
                     )}
+                  {actual.esEmergencia &&
+                    (actual.emergencia?.latitud === null ||
+                      actual.emergencia?.latitud === undefined) && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white/85">
+                        <MapPin className="h-3 w-3 text-[#f8d778]" />
+                        <span>Sin pin GPS (cuando cabina pegue la ubicación aparecerá Waze/Maps aquí)</span>
+                      </span>
+                    )}
                   {actual.emergencia?.telefono && (
                     <a
                       href={`tel:${actual.emergencia.telefono}`}
