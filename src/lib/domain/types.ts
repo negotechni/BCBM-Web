@@ -45,7 +45,8 @@ export interface BomberoRow {
   id: number;
   nombre: string;
   apellido: string;
-  cedula: string;
+  cedula: string | null;
+  numero_carnet: string | null;
   rango: string;
   telefono: string | null;
   fecha_ingreso: string;

@@ -41,6 +41,9 @@ export function traducirError(error: unknown): { status: number; message: string
     if (msg.includes('bombero_cedula_key')) {
       return { status: 409, message: 'Ya existe un bombero registrado con esa cédula.' };
     }
+    if (msg.includes('bombero_numero_carnet_key')) {
+      return { status: 409, message: 'Ya existe un bombero registrado con ese número de carnet.' };
+    }
     if (msg.includes('unidad_codigo_key')) {
       return { status: 409, message: 'Ya existe una unidad con ese código.' };
     }

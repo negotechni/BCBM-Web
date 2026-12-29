@@ -9,7 +9,7 @@ export async function GET() {
     const [{ data: bomberos, error: bErr }, { data: catalogos, error: cErr }] = await Promise.all([
       supabase
         .from('bombero')
-        .select('id, nombre, apellido, cedula, rango, telefono, fecha_ingreso, estado, compania, escuadra, operador_todas')
+        .select('id, nombre, apellido, cedula, numero_carnet, rango, telefono, fecha_ingreso, estado, compania, escuadra, operador_todas')
         .order('apellido')
         .order('nombre'),
       supabase
@@ -44,7 +44,8 @@ export async function POST(request: Request) {
       id?: number | null;
       nombre?: string;
       apellido?: string;
-      cedula?: string;
+      cedula?: string | null;
+      numero_carnet?: string | null;
       rango?: string;
       telefono?: string | null;
       fecha_ingreso?: string;
@@ -56,12 +57,13 @@ export async function POST(request: Request) {
       p_id: body.id ?? null,
       p_nombre: body.nombre ?? '',
       p_apellido: body.apellido ?? '',
-      p_cedula: body.cedula ?? '',
+      p_cedula: body.cedula ?? null,
       p_rango: body.rango ?? '',
       p_telefono: body.telefono ?? null,
       p_fecha_ingreso: body.fecha_ingreso ?? null,
       p_compania: body.compania ?? null,
       p_escuadra: body.escuadra ?? null,
+      p_numero_carnet: body.numero_carnet ?? null,
     });
     if (error) throw error;
 

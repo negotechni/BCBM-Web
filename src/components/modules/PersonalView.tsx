@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, RefreshCw, Search, UserCheck, UserMinus } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { ESTADO_BOMBERO_LABELS, normalizarBusqueda } from '@/lib/domain/constants';
-import { formatearFecha, hoyManagua } from '@/lib/domain/datetime';
+import { hoyManagua } from '@/lib/domain/datetime';
 import type { BomberoRow, Rol } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
@@ -27,6 +27,7 @@ export function PersonalView() {
   // Form
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
+  const [numeroCarnet, setNumeroCarnet] = useState('');
   const [cedula, setCedula] = useState('');
   const [rango, setRango] = useState('');
   const [compania, setCompania] = useState('');
@@ -74,7 +75,8 @@ export function PersonalView() {
     setSelectedId(b.id);
     setNombre(b.nombre);
     setApellido(b.apellido);
-    setCedula(b.cedula);
+    setNumeroCarnet(b.numero_carnet ?? '');
+    setCedula(b.cedula ?? '');
     setRango(b.rango);
     setCompania(b.compania ?? '');
     setEscuadra(b.escuadra ?? '');
@@ -87,6 +89,7 @@ export function PersonalView() {
     setSelectedId(null);
     setNombre('');
     setApellido('');
+    setNumeroCarnet('');
     setCedula('');
     setRango(rangos[0] ?? '');
     setCompania('');
@@ -108,7 +111,7 @@ export function PersonalView() {
       if (filtroCia && b.compania !== filtroCia) return false;
       if (filtroEsc && b.escuadra !== filtroEsc) return false;
       if (!q) return true;
-      const txt = `${b.nombre} ${b.apellido} ${b.cedula} ${b.rango} ${ESTADO_BOMBERO_LABELS[b.estado]} ${b.compania ?? ''} ${b.escuadra ?? ''}`;
+      const txt = `${b.numero_carnet ?? ''} ${b.nombre} ${b.apellido} ${b.cedula ?? ''} ${b.rango} ${ESTADO_BOMBERO_LABELS[b.estado]} ${b.compania ?? ''} ${b.escuadra ?? ''}`;
       return normalizarBusqueda(txt).includes(q);
     });
   }, [bomberos, buscar, filtroCia, filtroEsc]);
@@ -143,7 +146,8 @@ export function PersonalView() {
           id: selectedId,
           nombre,
           apellido,
-          cedula,
+          numero_carnet: numeroCarnet || null,
+          cedula: cedula || null,
           rango,
           telefono: telefono || null,
           fecha_ingreso: fechaIngreso,
@@ -220,7 +224,7 @@ export function PersonalView() {
               <input
                 type="search"
                 className="bcbm-input pl-8"
-                placeholder="Buscar por nombre, cédula, rango, compañía o escuadra…"
+                placeholder="Buscar por carnet, nombre, cédula, rango, compañía o escuadra…"
                 value={buscar}
                 onChange={(e) => setBuscar(e.target.value)}
               />
@@ -261,13 +265,13 @@ export function PersonalView() {
             <table className="bcbm-table">
               <thead>
                 <tr>
+                  <th>Carnet</th>
                   <th>Nombre completo</th>
-                  <th>Cédula</th>
                   <th>Rango</th>
-                  <th>Disponibilidad</th>
                   <th>Compañía</th>
+                  <th>Disponibilidad</th>
                   <th>Escuadra</th>
-                  <th>Ingreso</th>
+                  <th>Cédula</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,17 +294,19 @@ export function PersonalView() {
                       onClick={() => cargarEnFormulario(b)}
                       className={`cursor-pointer ${b.id === selectedId ? 'bcbm-row-selected' : ''}`}
                     >
+                      <td className="font-mono font-bold text-[#651a21] whitespace-nowrap">
+                        {b.numero_carnet ? `#${b.numero_carnet}` : '—'}
+                      </td>
                       <td className="font-semibold whitespace-nowrap">
                         {b.nombre} {b.apellido}
                       </td>
-                      <td className="whitespace-nowrap">{b.cedula}</td>
-                      <td>{b.rango}</td>
+                      <td className="whitespace-nowrap">{b.rango}</td>
+                      <td className="whitespace-nowrap">{b.compania || '—'}</td>
                       <td>
                         <Badge label={ESTADO_BOMBERO_LABELS[b.estado]} />
                       </td>
-                      <td>{b.compania || '—'}</td>
                       <td className="font-semibold">{b.escuadra || '—'}</td>
-                      <td className="whitespace-nowrap">{formatearFecha(b.fecha_ingreso)}</td>
+                      <td className="whitespace-nowrap text-[#546470]">{b.cedula || '—'}</td>
                     </tr>
                   ))
                 )}
@@ -372,20 +378,35 @@ export function PersonalView() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="p-ced" className="bcbm-label">
-                    Cédula *
-                  </label>
-                  <input
-                    id="p-ced"
-                    type="text"
-                    maxLength={20}
-                    className="bcbm-input"
-                    placeholder="001-000000-0000A"
-                    value={cedula}
-                    onChange={(e) => setCedula(e.target.value)}
-                    required
-                  />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="p-carnet" className="bcbm-label">
+                      N.º de carnet
+                    </label>
+                    <input
+                      id="p-carnet"
+                      type="text"
+                      maxLength={20}
+                      className="bcbm-input font-mono"
+                      placeholder="Ej. 1040"
+                      value={numeroCarnet}
+                      onChange={(e) => setNumeroCarnet(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="p-ced" className="bcbm-label">
+                      Cédula
+                    </label>
+                    <input
+                      id="p-ced"
+                      type="text"
+                      maxLength={20}
+                      className="bcbm-input"
+                      placeholder="001-000000-0000A (opcional)"
+                      value={cedula}
+                      onChange={(e) => setCedula(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
 
