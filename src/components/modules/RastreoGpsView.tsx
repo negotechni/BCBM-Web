@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BatteryCharging,
   Check,
@@ -27,31 +27,10 @@ import { segundosDesdeManagua } from '@/lib/domain/cabina-helpers';
 import { BCBM_ESTACION_CENTRAL, ESTADO_UNIDAD_LABELS } from '@/lib/domain/constants';
 import { formatearFechaHora } from '@/lib/domain/datetime';
 import type { Rol, UnidadRow, UnidadUbicacionLive } from '@/lib/domain/types';
+import { useGpsTransmisor } from '@/lib/gps/GpsTransmisorContext';
 import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
-
-interface WakeLockSentinelLike {
-  released: boolean;
-  release: () => Promise<void>;
-}
-
-interface BatteryManagerLike {
-  level: number;
-}
-
-const MIN_PING_MS = 5000;
-
-function haversineMetros(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 function textoHaceSegundos(segs: number): string {
   if (segs < 10) return 'ahora mismo';
@@ -62,28 +41,27 @@ function textoHaceSegundos(segs: number): string {
 }
 
 export function RastreoGpsView({ rol }: { rol: Rol }) {
+  const {
+    transmitiendo,
+    iniciando,
+    unidadActiva,
+    wakeLockActivo,
+    ultimaLectura,
+    pingsEnviados,
+    gpsError,
+    gpsOkMsg,
+    iniciarTransmision: iniciarGpsGlobal,
+    detenerTransmision: detenerGpsGlobal,
+    limpiarMensajesGps,
+  } = useGpsTransmisor();
+
   const [unidades, setUnidades] = useState<UnidadRow[]>([]);
   const [ubicaciones, setUbicaciones] = useState<UnidadUbicacionLive[]>([]);
   const [activasIds, setActivasIds] = useState<number[]>([]);
-  const [unidadId, setUnidadId] = useState<string>('');
+  const [unidadId, setUnidadId] = useState<string>(() => (unidadActiva ? String(unidadActiva.id) : ''));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
-
-  // Estado de transmisión local
-  const [transmitiendo, setTransmitiendo] = useState(false);
-  const [iniciando, setIniciando] = useState(false);
-  const [wakeLockActivo, setWakeLockActivo] = useState(false);
-  const [ultimaLectura, setUltimaLectura] = useState<{
-    lat: number;
-    lon: number;
-    velocidadKmh: number | null;
-    precisionM: number | null;
-    rumbo: number | null;
-    bateriaPct: number | null;
-    enviadoEn: string;
-  } | null>(null);
-  const [pingsEnviados, setPingsEnviados] = useState(0);
 
   // Opción B: Configuración Traccar Client (solo ADMIN ve/edita el token)
   const [traccarCfg, setTraccarCfg] = useState<{
@@ -95,14 +73,14 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
   const [copiadoUrl, setCopiadoUrl] = useState(false);
   const [origin, setOrigin] = useState('https://bcbm-web.vercel.app');
 
-  const watchIdRef = useRef<number | null>(null);
-  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
-  const ultimoEnvioMsRef = useRef<number>(0);
-  const ultimaCoordRef = useRef<{ lat: number; lon: number } | null>(null);
-  const unidadActivaRef = useRef<number | null>(null);
-  const enviandoPingRef = useRef(false);
-
   const ahoraMs = useLiveTick(true, 5000);
+
+  // Sincronizar selector si ya hay una transmisión global activa al volver a /rastreo
+  useEffect(() => {
+    if (unidadActiva) {
+      setUnidadId(String(unidadActiva.id));
+    }
+  }, [unidadActiva]);
 
   const cargar = useCallback(async (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -153,226 +131,25 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
     onChange: () => void cargar(true),
   });
 
-  const activarWakeLock = useCallback(async () => {
-    try {
-      const nav = navigator as unknown as {
-        wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
-      };
-      if (nav.wakeLock?.request) {
-        wakeLockRef.current = await nav.wakeLock.request('screen');
-        setWakeLockActivo(true);
-      }
-    } catch {
-      setWakeLockActivo(false);
-    }
-  }, []);
-
-  const liberarWakeLock = useCallback(async () => {
-    try {
-      if (wakeLockRef.current && !wakeLockRef.current.released) {
-        await wakeLockRef.current.release();
-      }
-    } catch {
-      // noop
-    } finally {
-      wakeLockRef.current = null;
-      setWakeLockActivo(false);
-    }
-  }, []);
-
-  const leerBateria = useCallback(async (): Promise<number | null> => {
-    try {
-      const nav = navigator as unknown as {
-        getBattery?: () => Promise<BatteryManagerLike>;
-      };
-      if (!nav.getBattery) return null;
-      const bat = await nav.getBattery();
-      return Math.round(bat.level * 100);
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const enviarPosicion = useCallback(
-    async (pos: GeolocationPosition, forzar = false) => {
-      const uid = unidadActivaRef.current;
-      if (!uid || enviandoPingRef.current) return;
-
-      const ahora = Date.now();
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lon = Number(pos.coords.longitude.toFixed(6));
-
-      if (!forzar && ultimoEnvioMsRef.current > 0) {
-        const dt = ahora - ultimoEnvioMsRef.current;
-        const prev = ultimaCoordRef.current;
-        const dist = prev ? haversineMetros(prev.lat, prev.lon, lat, lon) : 999;
-        if (dt < MIN_PING_MS && dist < 12) return;
-      }
-
-      const velMs = pos.coords.speed;
-      const velocidadKmh =
-        velMs !== null && Number.isFinite(velMs) && velMs >= 0
-          ? Number((velMs * 3.6).toFixed(1))
-          : null;
-      const rumbo =
-        pos.coords.heading !== null &&
-        Number.isFinite(pos.coords.heading) &&
-        pos.coords.heading >= 0
-          ? Number(pos.coords.heading.toFixed(1))
-          : null;
-      const precisionM =
-        pos.coords.accuracy !== null && Number.isFinite(pos.coords.accuracy)
-          ? Number(pos.coords.accuracy.toFixed(1))
-          : null;
-      const bateriaPct = await leerBateria();
-
-      enviandoPingRef.current = true;
-      try {
-        await apiFetch('/api/gps', {
-          method: 'POST',
-          body: JSON.stringify({
-            unidad_id: uid,
-            latitud: lat,
-            longitud: lon,
-            velocidad_kmh: velocidadKmh,
-            rumbo,
-            precision_m: precisionM,
-            bateria_pct: bateriaPct,
-          }),
-        });
-        ultimoEnvioMsRef.current = Date.now();
-        ultimaCoordRef.current = { lat, lon };
-        setPingsEnviados((c) => c + 1);
-        setUltimaLectura({
-          lat,
-          lon,
-          velocidadKmh,
-          precisionM,
-          rumbo,
-          bateriaPct,
-          enviadoEn: new Date().toLocaleTimeString('es-NI', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          }),
-        });
-        setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error al enviar coordenadas GPS.');
-      } finally {
-        enviandoPingRef.current = false;
-      }
-    },
-    [leerBateria],
-  );
-
-  const detenerTransmision = useCallback(
-    async (silencioso = false) => {
-      if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-      await liberarWakeLock();
-      const uid = unidadActivaRef.current;
-      unidadActivaRef.current = null;
-      setTransmitiendo(false);
-      setIniciando(false);
-
-      if (uid) {
-        try {
-          await apiFetch(`/api/gps?unidadId=${uid}`, { method: 'DELETE' });
-          if (!silencioso) {
-            setOkMsg('Transmisión GPS detenida correctamente.');
-          }
-          await cargar(true);
-        } catch {
-          // noop
-        }
-      }
-    },
-    [cargar, liberarWakeLock],
-  );
-
-  // Re-adquirir Wake Lock al volver a la pestaña mientras transmite
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible' && unidadActivaRef.current) {
-        void activarWakeLock();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [activarWakeLock]);
-
-  // Limpiar watchPosition y wakeLock al desmontar componente
-  useEffect(() => {
-    return () => {
-      if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-      }
-      if (wakeLockRef.current && !wakeLockRef.current.released) {
-        void wakeLockRef.current.release().catch(() => undefined);
-      }
-    };
-  }, []);
-
   function iniciarTransmision() {
     setError(null);
     setOkMsg(null);
-
-    const uid = Number(unidadId);
-    if (!Number.isInteger(uid) || uid <= 0) {
+    const u = unidades.find((item) => String(item.id) === unidadId);
+    if (!u) {
       setError('Selecciona primero la unidad que vas a rastrear.');
       return;
     }
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setError('Este navegador o dispositivo no soporta geolocalización GPS.');
-      return;
-    }
+    iniciarGpsGlobal({ id: u.id, codigo: u.codigo, tipo: u.tipo });
+  }
 
-    setIniciando(true);
-    setPingsEnviados(0);
-    ultimoEnvioMsRef.current = 0;
-    ultimaCoordRef.current = null;
-    unidadActivaRef.current = uid;
-
-    void activarWakeLock();
-
-    const wid = navigator.geolocation.watchPosition(
-      (pos) => {
-        setIniciando(false);
-        setTransmitiendo(true);
-        void enviarPosicion(pos, ultimoEnvioMsRef.current === 0);
-      },
-      (geoErr) => {
-        setIniciando(false);
-        if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setError(
-            'Permiso de ubicación denegado. Activa el permiso de Ubicación para este sitio en los ajustes de tu navegador.',
-          );
-          void detenerTransmision(true);
-        } else if (geoErr.code === geoErr.POSITION_UNAVAILABLE) {
-          setError('No se pudo obtener señal GPS. Verifica que el GPS del teléfono esté encendido.');
-        } else if (geoErr.code === geoErr.TIMEOUT) {
-          setError('Esperando señal satelital GPS… sal a cielo abierto o verifica la ubicación.');
-        } else {
-          setError('Error al leer la ubicación GPS del dispositivo.');
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 15000,
-      },
-    );
-    watchIdRef.current = wid;
+  async function detenerTransmision(silencioso = false) {
+    await detenerGpsGlobal(silencioso);
+    await cargar(true);
   }
 
   async function detenerUnidadRemota(uid: number, codigo: string) {
     try {
-      if (unidadActivaRef.current === uid) {
+      if (unidadActiva?.id === uid) {
         await detenerTransmision();
         return;
       }
@@ -494,8 +271,22 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
         </div>
       </div>
 
-      <FeedbackBanner tipo="error" mensaje={error} onClose={() => setError(null)} />
-      <FeedbackBanner tipo="ok" mensaje={okMsg} onClose={() => setOkMsg(null)} />
+      <FeedbackBanner
+        tipo="error"
+        mensaje={error || gpsError}
+        onClose={() => {
+          setError(null);
+          limpiarMensajesGps();
+        }}
+      />
+      <FeedbackBanner
+        tipo="ok"
+        mensaje={okMsg || gpsOkMsg}
+        onClose={() => {
+          setOkMsg(null);
+          limpiarMensajesGps();
+        }}
+      />
 
       {/* Panel principal de transmisión GPS */}
       <div
@@ -653,10 +444,13 @@ export function RastreoGpsView({ rol }: { rol: Rol }) {
         >
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            <strong>Modo navegador (Opción A):</strong> mantén esta pantalla abierta mientras vas en
-            ruta (el sistema mantiene la pantalla encendida automáticamente). Si bloqueas el teléfono
-            o cambias de aplicación, iOS/Android puede pausar el GPS hasta volver a abrir la ventana.
-            Al finalizar la salida, pulsa <strong>Detener transmisión GPS</strong>.
+            <strong>Modo navegador persistente (Opción A):</strong> puedes cambiar libremente a{' '}
+            <strong>Mi salida activa</strong>, <strong>Mapa operativo</strong>,{' '}
+            <strong>Emergencias</strong> o cualquier otro módulo dentro de BCBM-Web sin que se
+            detenga el GPS (verás el indicador verde <strong>● GPS</strong> en la barra superior).
+            Solo si bloqueas la pantalla o cambias a otra app fuera del navegador, iOS/Android puede
+            pausar la señal hasta volver (para transmisión con pantalla apagada usa{' '}
+            <strong>Traccar Client</strong> abajo).
           </span>
         </div>
       </div>

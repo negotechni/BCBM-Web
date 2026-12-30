@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
+import { GpsTransmisorProvider } from '@/lib/gps/GpsTransmisorContext';
 import { fechaLargaManagua } from '@/lib/domain/datetime';
 import { obtenerSesionActiva } from '@/lib/supabase/auth';
 
@@ -16,8 +17,10 @@ export default async function AuthenticatedLayout({
   }
 
   return (
-    <AppShell sesion={sesion} fechaLarga={fechaLargaManagua()}>
-      {children}
-    </AppShell>
+    <GpsTransmisorProvider>
+      <AppShell sesion={sesion} fechaLarga={fechaLargaManagua()}>
+        {children}
+      </AppShell>
+    </GpsTransmisorProvider>
   );
 }

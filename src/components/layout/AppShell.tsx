@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { ROL_LABELS } from '@/lib/domain/constants';
 import type { Rol, SesionActiva } from '@/lib/domain/types';
+import { useGpsTransmisor } from '@/lib/gps/GpsTransmisorContext';
 import { CabinaRealtimeControls } from '@/components/layout/CabinaRealtimeBar';
 import { NetworkStatusBanner, PwaInstallButton } from '@/components/layout/PwaOfflineManager';
 import { Modal } from '@/components/ui/Modal';
@@ -106,6 +107,13 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const {
+    transmitiendo: gpsTransmitiendo,
+    iniciando: gpsIniciando,
+    unidadActiva: gpsUnidadActiva,
+    ultimaLectura: gpsUltimaLectura,
+    detenerTransmision: detenerGps,
+  } = useGpsTransmisor();
 
   // Cerrar drawer móvil automáticamente al navegar
   useEffect(() => {
@@ -145,6 +153,7 @@ export function AppShell({
   async function cerrarSesion() {
     setLoggingOut(true);
     try {
+      await detenerGps(true);
       await fetch('/api/auth/logout', { method: 'POST' });
       router.push('/login');
       router.refresh();
@@ -289,6 +298,34 @@ export function AppShell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {(gpsTransmitiendo || gpsIniciando) && gpsUnidadActiva && (
+              <div className="inline-flex items-center overflow-hidden rounded-full border border-[#22a05e] bg-[#0f2f1f] text-white shadow-xs">
+                <Link
+                  href="/rastreo"
+                  title="Transmisión GPS activa en segundo plano entre módulos. Haz clic para ver telemetría."
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold hover:bg-[#17462f]"
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#4ade80] animate-pulse" />
+                  <span>
+                    GPS {gpsUnidadActiva.codigo}
+                  </span>
+                  {gpsTransmitiendo && gpsUltimaLectura?.velocidadKmh !== null && gpsUltimaLectura?.velocidadKmh !== undefined && (
+                    <span className="hidden sm:inline font-mono text-[10px] text-[#bbf7d0]">
+                      · {gpsUltimaLectura.velocidadKmh} km/h
+                    </span>
+                  )}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void detenerGps()}
+                  title="Detener transmisión GPS"
+                  aria-label={`Detener transmisión GPS de ${gpsUnidadActiva.codigo}`}
+                  className="border-l border-white/15 px-1.5 py-1 text-[#fca5a5] hover:bg-[#7f1d1d] hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
             {(sesion.rol === 'ADMIN' || sesion.rol === 'DESPACHADOR') && <CabinaRealtimeControls />}
             <PwaInstallButton />
             <div className="hidden xl:block text-xs text-[#697580] whitespace-nowrap">

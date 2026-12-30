@@ -38,6 +38,7 @@ import {
 } from '@/lib/domain/constants';
 import { ahoraManaguaIso, formatearFechaHora } from '@/lib/domain/datetime';
 import type { EmergenciaRow, Rol, SalidaView } from '@/lib/domain/types';
+import { useGpsTransmisor } from '@/lib/gps/GpsTransmisorContext';
 import { useCabinaRealtime, useLiveTick } from '@/lib/realtime/useCabinaRealtime';
 import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
@@ -62,6 +63,13 @@ interface MiSalidaItem {
 }
 
 export function MiSalidaActivaView() {
+  const {
+    transmitiendo: gpsTransmitiendo,
+    iniciando: gpsIniciando,
+    unidadActiva: gpsUnidadActiva,
+    iniciarTransmision: iniciarGpsGlobal,
+    detenerTransmision: detenerGpsGlobal,
+  } = useGpsTransmisor();
   const [items, setItems] = useState<MiSalidaItem[]>([]);
   const [selectedSalidaId, setSelectedSalidaId] = useState<number | null>(null);
   const [modoSupervision, setModoSupervision] = useState(false);
@@ -400,6 +408,38 @@ export function MiSalidaActivaView() {
                       <FileDown className="h-3.5 w-3.5" />
                       <span>PDF Acta</span>
                     </a>
+                  )}
+                  {(gpsTransmitiendo || gpsIniciando) &&
+                  gpsUnidadActiva?.id === actual.salida.unidad_id ? (
+                    <button
+                      type="button"
+                      onClick={() => void detenerGpsGlobal()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#16a34a] px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#15803d]"
+                      title="GPS activo en segundo plano. Pulsa para detener."
+                    >
+                      <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+                      <span>
+                        {gpsIniciando
+                          ? `Conectando GPS ${actual.salida.unidad_codigo}…`
+                          : `GPS en vivo (${actual.salida.unidad_codigo}) · Detener`}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        iniciarGpsGlobal({
+                          id: actual.salida.unidad_id,
+                          codigo: actual.salida.unidad_codigo,
+                          tipo: actual.unidadTipo,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/35 bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25"
+                      title="Activa la transmisión GPS de esta unidad; seguirá activa aunque cambies de módulo"
+                    >
+                      <Radio className="h-3.5 w-3.5 text-[#86efac]" />
+                      <span>Activar GPS ({actual.salida.unidad_codigo})</span>
+                    </button>
                   )}
                 </div>
               </div>
