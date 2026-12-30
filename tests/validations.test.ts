@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  coincideTokensBusqueda,
   estadoMovimientoSalida,
   nombreTipoServicio,
   normalizarBusqueda,
@@ -96,5 +97,15 @@ describe('Validaciones de dominio BCBM', () => {
     expect(normalizarBusqueda('Capitán José Peña')).toBe('capitan jose pena');
     expect(nombreTipoServicio('SUMINISTRO_AGUA')).toBe('Suministro de agua');
     expect(nombreTipoServicio('Inspección preventiva')).toBe('Inspección preventiva');
+  });
+
+  it('filtra personal y opciones con búsqueda multi-término por carnet, nombre, rango y compañía', () => {
+    const fila = '#1040 Rafael Hernández Sánchez Bombero Quinta Compañía';
+    expect(coincideTokensBusqueda(fila, '1040')).toBe(true);
+    expect(coincideTokensBusqueda(fila, '#1040')).toBe(true);
+    expect(coincideTokensBusqueda(fila, 'hernandez quinta')).toBe(true);
+    expect(coincideTokensBusqueda(fila, 'rafael bombero')).toBe(true);
+    expect(coincideTokensBusqueda(fila, 'capitan quinta')).toBe(false);
+    expect(coincideTokensBusqueda(fila, '   ')).toBe(true);
   });
 });

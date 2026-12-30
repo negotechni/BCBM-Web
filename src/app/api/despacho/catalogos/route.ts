@@ -17,7 +17,7 @@ export async function GET() {
       supabase.from('unidad').select('id, codigo, tipo, estado').order('codigo'),
       supabase
         .from('bombero')
-        .select('id, nombre, apellido, operador_todas')
+        .select('id, nombre, apellido, numero_carnet, rango, compania, escuadra, operador_todas')
         .eq('estado', 'DISPONIBLE')
         .order('nombre')
         .order('apellido'),
@@ -67,7 +67,14 @@ export async function GET() {
 
     return NextResponse.json({
       unidades: unidades ?? [],
-      personal: (personal ?? []).map((b) => ({ id: b.id, nombre: `${b.nombre} ${b.apellido}` })),
+      personal: (personal ?? []).map((b) => ({
+        id: b.id,
+        nombre: `${b.nombre} ${b.apellido}`,
+        numero_carnet: b.numero_carnet,
+        rango: b.rango,
+        compania: b.compania,
+        escuadra: b.escuadra as 'A' | 'B' | null,
+      })),
       emergencias: emergencias ?? [],
       operadorTodasIds,
       operadorUnidades,

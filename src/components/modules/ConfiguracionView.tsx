@@ -12,6 +12,7 @@ import type {
 } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { NotificacionesConfigPanel } from './NotificacionesConfigPanel';
 import { UnidadesView } from './UnidadesView';
 
@@ -19,9 +20,11 @@ type TabKey = 'catalogos' | 'operadores' | 'emergencias' | 'unidades' | 'notific
 
 interface OperadorItem {
   id: number;
+  numero_carnet?: string | null;
   nombre: string;
   apellido: string;
   rango: string;
+  compania?: string | null;
   estado: string;
   operador_todas: boolean;
   unidades_autorizadas: number[];
@@ -426,35 +429,38 @@ export function ConfiguracionView() {
           </div>
 
           <form onSubmit={guardarOperador} className="space-y-4">
-            <div>
+            <div className="max-w-xl">
               <label htmlFor="op-persona" className="bcbm-label">
                 Seleccionar personal *
               </label>
-              <select
+              <SearchableSelect
                 id="op-persona"
-                className="bcbm-input max-w-xl"
                 value={opSelId}
-                onChange={(e) => {
-                  const v = e.target.value;
+                required
+                clearable={false}
+                enableGroupFilter
+                placeholder="Buscar personal por carnet, nombre, rango o compañía…"
+                searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                onChange={(v) => {
                   setOpSelId(v);
                   const found = operadores.find((o) => String(o.id) === v);
                   setOpTodas(found?.operador_todas ?? false);
                   setOpUnidades(found?.unidades_autorizadas ?? []);
                 }}
-                required
-              >
-                <option value="">Selecciona una persona…</option>
-                {operadores.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.nombre} {o.apellido} · {o.rango} —{' '}
-                    {o.operador_todas
-                      ? 'Todas las unidades'
-                      : o.unidades_autorizadas.length > 0
-                        ? `${o.unidades_autorizadas.length} unidad(es)`
-                        : 'Sin autorización de operador'}
-                  </option>
-                ))}
-              </select>
+                options={operadores.map((o) => ({
+                  value: String(o.id),
+                  badge: o.numero_carnet ? `#${o.numero_carnet}` : undefined,
+                  label: `${o.nombre} ${o.apellido}`,
+                  sublabel: [o.rango, o.compania].filter(Boolean).join(' · '),
+                  group: o.compania ?? null,
+                  tag: o.operador_todas
+                    ? { text: 'Todas las unidades', tone: 'ok' }
+                    : o.unidades_autorizadas.length > 0
+                      ? { text: `${o.unidades_autorizadas.length} unidad(es)`, tone: 'warning' }
+                      : { text: 'Sin autorización', tone: 'neutral' },
+                  searchText: `${o.numero_carnet ?? ''} ${o.rango} ${o.compania ?? ''} ${o.operador_todas ? 'todas' : ''}`,
+                }))}
+              />
             </div>
 
             {opSelId && (

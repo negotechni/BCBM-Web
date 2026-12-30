@@ -127,6 +127,10 @@ export interface AsignacionLegadaRow {
 export interface PersonaRef {
   id: number;
   nombre: string;
+  numero_carnet?: string | null;
+  rango?: string | null;
+  compania?: string | null;
+  escuadra?: 'A' | 'B' | null;
 }
 
 export interface SalidaView {
@@ -219,6 +223,7 @@ export interface TurnoGuardiaResumen {
 
 export interface AsistenciaRow {
   bombero_id: number;
+  numero_carnet?: string | null;
   nombre: string;
   apellido: string;
   rango: string;

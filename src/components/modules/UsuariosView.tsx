@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, RefreshCw, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
-import { normalizarBusqueda, ROL_LABELS } from '@/lib/domain/constants';
+import { ESTADO_BOMBERO_LABELS, normalizarBusqueda, ROL_LABELS } from '@/lib/domain/constants';
 import type { BomberoRow, Rol, UsuarioRow } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 export function UsuariosView() {
   const [usuarios, setUsuarios] = useState<UsuarioRow[]>([]);
@@ -282,20 +283,28 @@ export function UsuariosView() {
               <label htmlFor="u-bomb" className="bcbm-label">
                 Bombero asociado {rol === 'BOMBERO' || rol === 'JEFE_UNIDAD' ? '*' : '(opcional)'}
               </label>
-              <select
+              <SearchableSelect
                 id="u-bomb"
-                className="bcbm-input"
                 value={bomberoId}
-                onChange={(e) => setBomberoId(e.target.value)}
+                onChange={setBomberoId}
                 required={rol === 'BOMBERO' || rol === 'JEFE_UNIDAD'}
-              >
-                <option value="">Sin vínculo</option>
-                {bomberos.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.nombre} {b.apellido} · {b.rango} ({b.estado})
-                  </option>
-                ))}
-              </select>
+                clearable={rol !== 'BOMBERO' && rol !== 'JEFE_UNIDAD'}
+                enableGroupFilter
+                placeholder="Sin vínculo (buscar por carnet, nombre, rango o compañía…)"
+                searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                options={bomberos.map((b) => ({
+                  value: String(b.id),
+                  badge: b.numero_carnet ? `#${b.numero_carnet}` : undefined,
+                  label: `${b.nombre} ${b.apellido}`,
+                  sublabel: [b.rango, b.compania].filter(Boolean).join(' · '),
+                  group: b.compania ?? null,
+                  tag: {
+                    text: ESTADO_BOMBERO_LABELS[b.estado],
+                    tone: b.estado === 'DISPONIBLE' ? 'ok' : b.estado === 'DE_BAJA' ? 'neutral' : 'warning',
+                  },
+                  searchText: `${b.numero_carnet ?? ''} ${b.cedula ?? ''} ${b.rango} ${b.compania ?? ''} ${ESTADO_BOMBERO_LABELS[b.estado]}`,
+                }))}
+              />
             </div>
 
             <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-semibold text-[#20282f]">

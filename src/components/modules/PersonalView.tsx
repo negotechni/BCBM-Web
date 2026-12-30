@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, RefreshCw, Search, UserCheck, UserMinus } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
-import { ESTADO_BOMBERO_LABELS, normalizarBusqueda } from '@/lib/domain/constants';
+import {
+  coincideTokensBusqueda,
+  ESTADO_BOMBERO_LABELS,
+} from '@/lib/domain/constants';
 import { hoyManagua } from '@/lib/domain/datetime';
 import type { BomberoRow, Rol } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
@@ -106,13 +109,12 @@ export function PersonalView() {
   }, [bomberos, companias]);
 
   const filtrados = useMemo(() => {
-    const q = normalizarBusqueda(buscar);
     return bomberos.filter((b) => {
       if (filtroCia && b.compania !== filtroCia) return false;
       if (filtroEsc && b.escuadra !== filtroEsc) return false;
-      if (!q) return true;
+      if (!buscar.trim()) return true;
       const txt = `${b.numero_carnet ?? ''} ${b.nombre} ${b.apellido} ${b.cedula ?? ''} ${b.rango} ${ESTADO_BOMBERO_LABELS[b.estado]} ${b.compania ?? ''} ${b.escuadra ?? ''}`;
-      return normalizarBusqueda(txt).includes(q);
+      return coincideTokensBusqueda(txt, buscar);
     });
   }, [bomberos, buscar, filtroCia, filtroEsc]);
 

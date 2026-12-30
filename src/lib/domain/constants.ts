@@ -392,3 +392,15 @@ export const BCBM_ESTACION_CENTRAL = {
   latitud: 12.150787,
   longitud: -86.283996,
 } as const;
+
+/**
+ * Coincidencia multi-término insensible a acentos, mayúsculas y prefijo "#".
+ * Ej: coincideTokensBusqueda('#1040 Rafael Hernández Bombero Quinta Compañía', 'rafael quinta') -> true
+ */
+export function coincideTokensBusqueda(haystack: string, query: string): boolean {
+  const qNorm = normalizarBusqueda(query).replace(/#/g, ' ').trim();
+  if (!qNorm) return true;
+  const hNorm = normalizarBusqueda(haystack).replace(/#/g, ' ');
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  return tokens.every((t) => hNorm.includes(t));
+}

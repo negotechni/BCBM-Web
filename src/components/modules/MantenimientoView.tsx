@@ -9,6 +9,7 @@ import type { EquipoRow, MantenimientoRow, Rol } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface AlertaMant {
   equipo_id: number;
@@ -165,22 +166,29 @@ export function MantenimientoView() {
           <label htmlFor="mant-eq" className="bcbm-label">
             Equipo seleccionado
           </label>
-          <select
+          <SearchableSelect
             id="mant-eq"
-            className="bcbm-input"
             value={equipoId}
-            onChange={(e) => {
-              setEquipoId(e.target.value);
-              void cargar(e.target.value);
+            enableGroupFilter
+            groupAllLabel="Todas las categorías"
+            placeholder="Buscar equipo por nombre, categoría o estado…"
+            searchPlaceholder="Nombre del equipo o categoría…"
+            onChange={(val) => {
+              setEquipoId(val);
+              void cargar(val);
             }}
-          >
-            <option value="">Selecciona un equipo para ver su historial…</option>
-            {equipos.map((eq) => (
-              <option key={eq.id} value={eq.id}>
-                {eq.nombre} · {eq.categoria} ({ESTADO_EQUIPO_LABELS[eq.estado]})
-              </option>
-            ))}
-          </select>
+            options={equipos.map((eq) => ({
+              value: String(eq.id),
+              label: eq.nombre,
+              sublabel: eq.categoria,
+              group: eq.categoria,
+              tag: {
+                text: ESTADO_EQUIPO_LABELS[eq.estado],
+                tone: eq.estado === 'OPERATIVO' ? 'ok' : eq.estado === 'EN_REPARACION' ? 'warning' : 'neutral',
+              },
+              searchText: `${eq.nombre} ${eq.categoria} ${ESTADO_EQUIPO_LABELS[eq.estado]}`,
+            }))}
+          />
         </div>
         <button
           type="button"

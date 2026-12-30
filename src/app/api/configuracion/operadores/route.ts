@@ -13,7 +13,7 @@ export async function GET() {
     ] = await Promise.all([
       supabase
         .from('bombero')
-        .select('id, nombre, apellido, rango, estado, compania, escuadra, operador_todas')
+        .select('id, nombre, apellido, numero_carnet, rango, estado, compania, escuadra, operador_todas')
         .order('apellido')
         .order('nombre'),
       supabase.from('unidad').select('id, codigo, tipo, estado').order('codigo'),

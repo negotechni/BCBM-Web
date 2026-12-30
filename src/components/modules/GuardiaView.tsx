@@ -53,6 +53,7 @@ export function GuardiaView() {
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
   const [buscar, setBuscar] = useState('');
+  const [filtroCompania, setFiltroCompania] = useState('');
   const [filtroEscuadra, setFiltroEscuadra] = useState<'TODAS' | 'A' | 'B'>('TODAS');
   const [filtroAsist, setFiltroAsist] = useState<'TODOS' | EstadoAsistencia>('TODOS');
   const [obsTurno, setObsTurno] = useState('');
@@ -175,16 +176,28 @@ export function GuardiaView() {
     [presentes],
   );
 
+  const companiasDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of asistencia) {
+      if (a.compania) set.add(a.compania);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [asistencia]);
+
   const filtrados = useMemo(() => {
-    const q = normalizarBusqueda(buscar);
+    const q = normalizarBusqueda(buscar).replace(/#/g, ' ').trim();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
     return asistencia.filter((a) => {
+      if (filtroCompania && a.compania !== filtroCompania) return false;
       if (filtroEscuadra !== 'TODAS' && a.escuadra !== filtroEscuadra) return false;
       if (filtroAsist !== 'TODOS' && a.estado_asistencia !== filtroAsist) return false;
-      if (!q) return true;
-      const txt = `${a.nombre} ${a.apellido} ${a.rango} ${a.compania ?? ''} ${a.escuadra ?? ''}`;
-      return normalizarBusqueda(txt).includes(q);
+      if (tokens.length === 0) return true;
+      const txt = normalizarBusqueda(
+        `${a.numero_carnet ?? ''} ${a.nombre} ${a.apellido} ${a.rango} ${a.compania ?? ''} ${a.escuadra ?? ''}`,
+      );
+      return tokens.every((t) => txt.includes(t));
     });
-  }, [asistencia, buscar, filtroAsist, filtroEscuadra]);
+  }, [asistencia, buscar, filtroAsist, filtroCompania, filtroEscuadra]);
 
   const turno = data?.turnoActivo ?? null;
 
@@ -341,11 +354,29 @@ export function GuardiaView() {
                     id="guardia-buscar"
                     type="search"
                     className="bcbm-input pl-8"
-                    placeholder="Nombre, rango o compañía…"
+                    placeholder="Carnet, nombre, apellido, rango o compañía…"
                     value={buscar}
                     onChange={(e) => setBuscar(e.target.value)}
                   />
                 </div>
+              </div>
+              <div className="w-full sm:w-48">
+                <label htmlFor="guardia-cia" className="bcbm-label">
+                  Compañía
+                </label>
+                <select
+                  id="guardia-cia"
+                  className="bcbm-input"
+                  value={filtroCompania}
+                  onChange={(e) => setFiltroCompania(e.target.value)}
+                >
+                  <option value="">Todas las compañías</option>
+                  {companiasDisponibles.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="w-[calc(50%-6px)] sm:w-40">
                 <label htmlFor="guardia-esc" className="bcbm-label">
@@ -411,8 +442,15 @@ export function GuardiaView() {
                       return (
                         <tr key={row.bombero_id}>
                           <td>
-                            <div className="font-semibold text-[#20282f]">
-                              {row.rango} {row.nombre} {row.apellido}
+                            <div className="flex items-center gap-1.5 font-semibold text-[#20282f]">
+                              {row.numero_carnet && (
+                                <span className="rounded bg-[#f8e7e8] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#751b24]">
+                                  #{row.numero_carnet}
+                                </span>
+                              )}
+                              <span>
+                                {row.rango} {row.nombre} {row.apellido}
+                              </span>
                             </div>
                           </td>
                           <td className="text-xs text-[#546470]">

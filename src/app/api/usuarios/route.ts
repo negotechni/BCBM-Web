@@ -15,7 +15,7 @@ export async function GET() {
         .order('username'),
       supabase
         .from('bombero')
-        .select('id, nombre, apellido, cedula, rango, estado')
+        .select('id, nombre, apellido, cedula, numero_carnet, rango, compania, estado')
         .order('apellido')
         .order('nombre'),
     ]);

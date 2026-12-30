@@ -12,6 +12,7 @@ import {
 import type { DotacionRow, EquipoRow, Rol, UnidadRow } from '@/lib/domain/types';
 import { Badge } from '@/components/ui/Badge';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { BitacoraUnidadPanel } from './BitacoraUnidadPanel';
 
 export function UnidadesView({ embebida = false }: { embebida?: boolean }) {
@@ -461,24 +462,28 @@ export function UnidadesView({ embebida = false }: { embebida?: boolean }) {
                     <label htmlFor="dot-eq" className="bcbm-label">
                       Recursos disponibles para asignar (Operativos sin asignar)
                     </label>
-                    <select
+                    <SearchableSelect
                       id="dot-eq"
-                      className="bcbm-input"
                       value={equipoAsignarId}
                       disabled={enSalida || moviendo}
-                      onChange={(e) => setEquipoAsignarId(e.target.value)}
-                    >
-                      <option value="">
-                        {equiposDisponibles.length === 0
+                      onChange={setEquipoAsignarId}
+                      enableGroupFilter
+                      groupAllLabel="Todas las categorías"
+                      placeholder={
+                        equiposDisponibles.length === 0
                           ? 'Sin existencias operativas disponibles'
-                          : 'Seleccionar recurso…'}
-                      </option>
-                      {equiposDisponibles.map((eq) => (
-                        <option key={eq.id} value={eq.id}>
-                          {eq.nombre} · {eq.categoria} · disponibles: {eq.disponible}
-                        </option>
-                      ))}
-                    </select>
+                          : 'Buscar recurso por nombre o categoría…'
+                      }
+                      searchPlaceholder="Buscar recurso o categoría…"
+                      options={equiposDisponibles.map((eq) => ({
+                        value: String(eq.id),
+                        label: eq.nombre,
+                        sublabel: eq.categoria,
+                        group: eq.categoria,
+                        tag: { text: `Disp: ${eq.disponible}`, tone: 'ok' },
+                        searchText: `${eq.nombre} ${eq.categoria}`,
+                      }))}
+                    />
                   </div>
                   <div>
                     <label htmlFor="dot-cant" className="bcbm-label">

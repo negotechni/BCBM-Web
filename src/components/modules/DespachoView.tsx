@@ -40,6 +40,8 @@ import { Badge } from '@/components/ui/Badge';
 import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { SearchableMultiSelect } from '@/components/ui/SearchableMultiSelect';
 import { EstadoOperativoBadge, EstadoOperativoSelector } from './EstadoOperativoSelector';
 
 export function DespachoView({
@@ -918,22 +920,22 @@ export function DespachoView({
                   <label htmlFor="sal-em" className="bcbm-label">
                     Emergencia abierta *
                   </label>
-                  <select
+                  <SearchableSelect
                     id="sal-em"
-                    className="bcbm-input"
                     value={emergenciaId}
                     disabled={Boolean(actaFija)}
-                    onChange={(e) => setEmergenciaId(e.target.value)}
+                    onChange={setEmergenciaId}
                     required
-                  >
-                    <option value="">Seleccionar emergencia…</option>
-                    {(catalogos?.emergencias ?? []).map((em) => (
-                      <option key={em.id} value={em.id}>
-                        {em.numero_acta ? `Acta ${em.numero_acta}` : `#${em.id}`} ·{' '}
-                        {em.direccion || 'Sin dirección'}
-                      </option>
-                    ))}
-                  </select>
+                    clearable={false}
+                    placeholder="Seleccionar emergencia…"
+                    searchPlaceholder="Buscar por número de acta o dirección…"
+                    options={(catalogos?.emergencias ?? []).map((em) => ({
+                      value: String(em.id),
+                      badge: em.numero_acta ? `Acta ${em.numero_acta}` : `#${em.id}`,
+                      label: em.direccion || 'Sin dirección',
+                      searchText: `${em.numero_acta ?? ''} ${em.direccion ?? ''}`,
+                    }))}
+                  />
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -942,39 +944,38 @@ export function DespachoView({
                       <label htmlFor="sal-depto" className="bcbm-label">
                         Escuadra o departamento *
                       </label>
-                      <select
+                      <SearchableSelect
                         id="sal-depto"
-                        className="bcbm-input"
                         value={departamento}
-                        onChange={(e) => setDepartamento(e.target.value)}
+                        onChange={setDepartamento}
                         required
-                      >
-                        <option value="">Seleccionar…</option>
-                        {(catalogos?.departamentos ?? []).map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
+                        clearable={false}
+                        placeholder="Seleccionar…"
+                        searchPlaceholder="Buscar departamento o escuadra…"
+                        options={(catalogos?.departamentos ?? []).map((d) => ({
+                          value: d,
+                          label: d,
+                        }))}
+                      />
                     </div>
                     <div>
                       <label htmlFor="sal-tipo" className="bcbm-label">
                         Tipo de gestión *
                       </label>
-                      <select
+                      <SearchableSelect
                         id="sal-tipo"
-                        className="bcbm-input"
                         value={tipoServicio}
-                        onChange={(e) => setTipoServicio(e.target.value)}
+                        onChange={setTipoServicio}
                         required
-                      >
-                        <option value="">Seleccionar…</option>
-                        {(catalogos?.tiposServicio ?? []).map((t) => (
-                          <option key={t} value={t}>
-                            {nombreTipoServicio(t)}
-                          </option>
-                        ))}
-                      </select>
+                        clearable={false}
+                        placeholder="Seleccionar…"
+                        searchPlaceholder="Buscar tipo de gestión…"
+                        options={(catalogos?.tiposServicio ?? []).map((t) => ({
+                          value: t,
+                          label: nombreTipoServicio(t),
+                          searchText: `${t} ${nombreTipoServicio(t)}`,
+                        }))}
+                      />
                     </div>
                   </div>
                   <div>
@@ -1004,24 +1005,25 @@ export function DespachoView({
                 <label htmlFor="sal-unidad" className="bcbm-label">
                   Unidad disponible *
                 </label>
-                <select
+                <SearchableSelect
                   id="sal-unidad"
-                  className="bcbm-input"
                   value={unidadId}
-                  onChange={(e) => setUnidadId(e.target.value)}
+                  onChange={setUnidadId}
                   required
-                >
-                  <option value="">
-                    {unidadesDisponibles.length === 0
+                  clearable={false}
+                  placeholder={
+                    unidadesDisponibles.length === 0
                       ? 'Sin unidades disponibles'
-                      : 'Seleccionar unidad…'}
-                  </option>
-                  {unidadesDisponibles.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.codigo} · {u.tipo}
-                    </option>
-                  ))}
-                </select>
+                      : 'Seleccionar unidad…'
+                  }
+                  searchPlaceholder="Buscar por código o tipo (ej. M-19, cisterna)…"
+                  options={unidadesDisponibles.map((u) => ({
+                    value: String(u.id),
+                    badge: u.codigo,
+                    label: u.tipo,
+                    searchText: `${u.codigo} ${u.tipo}`,
+                  }))}
+                />
               </div>
               <DateTimeInput
                 id="sal-fecha"
@@ -1063,49 +1065,66 @@ export function DespachoView({
                   <label htmlFor="sal-op" className="bcbm-label">
                     Operador autorizado *
                   </label>
-                  <select
+                  <SearchableSelect
                     id="sal-op"
-                    className="bcbm-input"
                     value={operadorId}
                     disabled={!unidadId}
-                    onChange={(e) => setOperadorId(e.target.value)}
+                    onChange={setOperadorId}
                     required
-                  >
-                    <option value="">
-                      {!unidadId
+                    clearable={false}
+                    enableGroupFilter
+                    placeholder={
+                      !unidadId
                         ? 'Selecciona primero una unidad'
                         : operadoresAutorizados.length === 0
                           ? soloGuardia && catalogos?.turnoActivo
-                            ? 'Sin operadores en guardia (desmarca el filtro para apoyo)'
+                            ? 'Sin operadores en guardia (desmarca el filtro)'
                             : 'Sin operadores autorizados disponibles'
-                          : 'Seleccionar operador…'}
-                    </option>
-                    {operadoresAutorizados.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre}
-                        {catalogos?.turnoActivo && !presentesSet.has(p.id) ? ' (Fuera de guardia)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                          : 'Buscar operador por nombre, carnet o rango…'
+                    }
+                    searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                    options={operadoresAutorizados.map((p) => {
+                      const enGuardia = presentesSet.has(p.id);
+                      return {
+                        value: String(p.id),
+                        badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                        label: p.nombre,
+                        sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                        group: p.compania ?? null,
+                        tag: catalogos?.turnoActivo
+                          ? { text: enGuardia ? 'En guardia' : 'Apoyo', tone: enGuardia ? 'ok' : 'neutral' }
+                          : undefined,
+                        searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                      };
+                    })}
+                  />
                 </div>
                 <div>
                   <label htmlFor="sal-jefe" className="bcbm-label">
                     Jefe de unidad (opcional)
                   </label>
-                  <select
+                  <SearchableSelect
                     id="sal-jefe"
-                    className="bcbm-input"
                     value={jefeId}
-                    onChange={(e) => setJefeId(e.target.value)}
-                  >
-                    <option value="">Sin jefe asignado</option>
-                    {personalVisible.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre}
-                        {catalogos?.turnoActivo && !presentesSet.has(p.id) ? ' (Fuera de guardia)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setJefeId}
+                    enableGroupFilter
+                    placeholder="Sin jefe asignado (buscar por carnet, nombre o rango…)"
+                    searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                    options={personalVisible.map((p) => {
+                      const enGuardia = presentesSet.has(p.id);
+                      return {
+                        value: String(p.id),
+                        badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                        label: p.nombre,
+                        sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                        group: p.compania ?? null,
+                        tag: catalogos?.turnoActivo
+                          ? { text: enGuardia ? 'En guardia' : 'Apoyo', tone: enGuardia ? 'ok' : 'neutral' }
+                          : undefined,
+                        searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                      };
+                    })}
+                  />
                 </div>
               </div>
 
@@ -1116,51 +1135,27 @@ export function DespachoView({
                 <p className="mb-2 text-[11px] text-[#697580]">
                   Operador y jefe se incluyen automáticamente una sola vez en la tripulación.
                 </p>
-                <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-[#d8dfe5] bg-white p-2.5">
-                  {personalVisible.length === 0 ? (
-                    <div className="text-xs text-[#697580]">
-                      No hay personal disponible con el filtro actual.
-                    </div>
-                  ) : (
-                    personalVisible.map((p) => {
-                      const checked = participantes.includes(p.id);
-                      const enGuardia = presentesSet.has(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-[#f5f7fa]"
-                        >
-                          <span className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              className="h-3.5 w-3.5 accent-[#b8242c]"
-                              onChange={(e) =>
-                                setParticipantes((prev) =>
-                                  e.target.checked
-                                    ? [...prev, p.id]
-                                    : prev.filter((x) => x !== p.id),
-                                )
-                              }
-                            />
-                            <span>{p.nombre}</span>
-                          </span>
-                          {catalogos?.turnoActivo && (
-                            <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                enGuardia
-                                  ? 'bg-[#eaf7ef] text-[#1f6b40]'
-                                  : 'bg-[#f1f4f7] text-[#697580]'
-                              }`}
-                            >
-                              {enGuardia ? 'En guardia' : 'Apoyo'}
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
+                <SearchableMultiSelect
+                  values={participantes}
+                  onChange={setParticipantes}
+                  searchPlaceholder="Buscar por carnet, nombre, apellido, rango o compañía…"
+                  emptyText="No hay personal disponible con ese criterio."
+                  maxHeightClass="max-h-48"
+                  options={personalVisible.map((p) => {
+                    const enGuardia = presentesSet.has(p.id);
+                    return {
+                      id: p.id,
+                      badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                      label: p.nombre,
+                      sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                      group: p.compania ?? null,
+                      tag: catalogos?.turnoActivo
+                        ? { text: enGuardia ? 'En guardia' : 'Apoyo', tone: enGuardia ? 'ok' : 'neutral' }
+                        : undefined,
+                      searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                    };
+                  })}
+                />
               </div>
             </div>
           </form>

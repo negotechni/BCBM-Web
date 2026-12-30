@@ -18,7 +18,7 @@ export async function GET() {
           .maybeSingle(),
         supabase
           .from('bombero')
-          .select('id, nombre, apellido, rango, compania, escuadra, estado')
+          .select('id, numero_carnet, nombre, apellido, rango, compania, escuadra, estado')
           .neq('estado', 'DE_BAJA')
           .order('escuadra', { ascending: true, nullsFirst: false })
           .order('apellido')
@@ -64,6 +64,7 @@ export async function GET() {
           reg?.estado ?? (b.escuadra === turnoRow.escuadra ? 'PRESENTE' : 'FRANCO');
         return {
           bombero_id: b.id,
+          numero_carnet: b.numero_carnet,
           nombre: b.nombre,
           apellido: b.apellido,
           rango: b.rango,

@@ -71,6 +71,8 @@ import { DateTimeInput } from '@/components/ui/DateTimeInput';
 import { FeedbackBanner } from '@/components/ui/FeedbackBanner';
 import { Modal } from '@/components/ui/Modal';
 import { EvidenciasPanel } from '@/components/ui/EvidenciasPanel';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { SearchableMultiSelect } from '@/components/ui/SearchableMultiSelect';
 import { ActaOficialPanel } from './ActaOficialPanel';
 import { DespachoView } from './DespachoView';
 import { EstadoOperativoBadge, EstadoOperativoSelector } from './EstadoOperativoSelector';
@@ -1871,19 +1873,17 @@ export function EmergenciasView() {
               <label htmlFor="f-tipo" className="bcbm-label">
                 Tipo de emergencia
               </label>
-              <select
+              <SearchableSelect
                 id="f-tipo"
-                className="bcbm-input"
                 value={fTipoId}
-                onChange={(e) => setFTipoId(e.target.value)}
-              >
-                <option value="">Sin clasificar</option>
-                {tipos.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={setFTipoId}
+                placeholder="Sin clasificar"
+                searchPlaceholder="Buscar tipo de emergencia…"
+                options={tipos.map((t) => ({
+                  value: String(t.id),
+                  label: t.nombre,
+                }))}
+              />
             </div>
           </div>
 
@@ -2158,94 +2158,94 @@ export function EmergenciasView() {
                       <label htmlFor="d-unidad" className="bcbm-label">
                         Unidad disponible *
                       </label>
-                      <select
+                      <SearchableSelect
                         id="d-unidad"
-                        className="bcbm-input"
                         value={dUnidadId}
-                        onChange={(e) => setDUnidadId(e.target.value)}
+                        onChange={setDUnidadId}
                         required={despacharAlGuardar}
-                      >
-                        <option value="">
-                          {dUnidadesDisponibles.length === 0
+                        clearable={!despacharAlGuardar}
+                        placeholder={
+                          dUnidadesDisponibles.length === 0
                             ? 'Sin unidades disponibles'
-                            : 'Seleccionar unidad…'}
-                        </option>
-                        {dUnidadesDisponibles.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.codigo} · {u.tipo}
-                          </option>
-                        ))}
-                      </select>
+                            : 'Seleccionar unidad…'
+                        }
+                        searchPlaceholder="Buscar por código o tipo (ej. M-19, ambulancia)…"
+                        options={dUnidadesDisponibles.map((u) => ({
+                          value: String(u.id),
+                          badge: u.codigo,
+                          label: u.tipo,
+                          searchText: `${u.codigo} ${u.tipo}`,
+                        }))}
+                      />
                     </div>
                     <div>
                       <label htmlFor="d-op" className="bcbm-label">
                         Operador autorizado *
                       </label>
-                      <select
+                      <SearchableSelect
                         id="d-op"
-                        className="bcbm-input"
                         value={dOperadorId}
                         disabled={!dUnidadId}
-                        onChange={(e) => setDOperadorId(e.target.value)}
+                        onChange={setDOperadorId}
                         required={despacharAlGuardar}
-                      >
-                        <option value="">
-                          {!dUnidadId
-                            ? 'Selecciona una unidad'
+                        clearable={!despacharAlGuardar}
+                        enableGroupFilter
+                        placeholder={
+                          !dUnidadId
+                            ? 'Selecciona una unidad primero'
                             : dOperadoresAutorizados.length === 0
                               ? 'Sin operadores autorizados disponibles'
-                              : 'Seleccionar operador…'}
-                        </option>
-                        {dOperadoresAutorizados.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.nombre}
-                          </option>
-                        ))}
-                      </select>
+                              : 'Buscar operador por nombre, carnet o rango…'
+                        }
+                        searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                        options={dOperadoresAutorizados.map((p) => ({
+                          value: String(p.id),
+                          badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                          label: p.nombre,
+                          sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                          group: p.compania ?? null,
+                          searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                        }))}
+                      />
                     </div>
                   </div>
                   <div>
                     <label htmlFor="d-jefe" className="bcbm-label">
                       Jefe de unidad (opcional)
                     </label>
-                    <select
+                    <SearchableSelect
                       id="d-jefe"
-                      className="bcbm-input"
                       value={dJefeId}
-                      onChange={(e) => setDJefeId(e.target.value)}
-                    >
-                      <option value="">Sin jefe asignado</option>
-                      {dPersonalVisible.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setDJefeId}
+                      enableGroupFilter
+                      placeholder="Sin jefe asignado (buscar por nombre, carnet o rango…)"
+                      searchPlaceholder="Nombre, apellido, carnet, rango o compañía…"
+                      options={dPersonalVisible.map((p) => ({
+                        value: String(p.id),
+                        badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                        label: p.nombre,
+                        sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                        group: p.compania ?? null,
+                        searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                      }))}
+                    />
                   </div>
                   <div>
                     <div className="bcbm-label">Otros integrantes ({dParticipantes.length})</div>
-                    <div className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-[#d8dfe5] bg-white p-2">
-                      {dPersonalVisible.map((p) => (
-                        <label
-                          key={p.id}
-                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 text-xs hover:bg-[#f5f7fa]"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={dParticipantes.includes(p.id)}
-                            className="h-3.5 w-3.5 accent-[#b8242c]"
-                            onChange={(e) =>
-                              setDParticipantes((prev) =>
-                                e.target.checked
-                                  ? [...prev, p.id]
-                                  : prev.filter((x) => x !== p.id),
-                              )
-                            }
-                          />
-                          <span>{p.nombre}</span>
-                        </label>
-                      ))}
-                    </div>
+                    <SearchableMultiSelect
+                      values={dParticipantes}
+                      onChange={setDParticipantes}
+                      searchPlaceholder="Buscar tripulantes por carnet, nombre, apellido, rango o compañía…"
+                      maxHeightClass="max-h-44"
+                      options={dPersonalVisible.map((p) => ({
+                        id: p.id,
+                        badge: p.numero_carnet ? `#${p.numero_carnet}` : undefined,
+                        label: p.nombre,
+                        sublabel: [p.rango, p.compania].filter(Boolean).join(' · ') || undefined,
+                        group: p.compania ?? null,
+                        searchText: `${p.numero_carnet ?? ''} ${p.rango ?? ''} ${p.compania ?? ''} ${p.escuadra ?? ''}`,
+                      }))}
+                    />
                   </div>
                   <DateTimeInput
                     id="d-salida"
